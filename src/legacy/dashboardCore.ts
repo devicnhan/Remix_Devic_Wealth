@@ -2052,10 +2052,41 @@ ${stockLines}
       sendMessageToGeminiAdvisor(text);
     };
 
+    async function callGeminiWithRetry(payload, maxRetries = 2) {
+      const apiKey = (appData.ai && appData.ai.key || '').trim();
+      if (!apiKey) throw new Error('Chưa có Gemini API key — nhập trong Cài đặt Gemini phía trên ô chat');
+      const model = (appData.ai && appData.ai.model) || 'gemini-2.5-flash';
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      let delay = 1000;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (response.ok) {
+            return await response.json();
+          }
+          if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+            await new Promise(r => setTimeout(r, delay));
+            delay *= 2;
+            continue;
+          }
+          const errBody = await response.json().catch(() => ({}));
+          throw new Error(errBody.error?.message || `Gemini HTTP ${response.status}`);
+        } catch (fetchErr) {
+          if (attempt === maxRetries) throw fetchErr;
+          await new Promise(r => setTimeout(r, delay));
+          delay *= 2;
+        }
+      }
+    }
+
     async function clientSideGeminiFallback(payload) {
       const apiKey = (appData.ai && appData.ai.key || '').trim();
       if (!apiKey) {
-        throw new Error('Chưa có API key. Vui lòng nhập Gemini API Key trong Cài đặt AI (dành cho Cloudflare / GitHub Pages / Chạy độc lập).');
+        throw new Error('Chưa có API key Gemini. Vui lòng nhập Gemini API Key hoặc cấu hình AI bên thứ 3 trong Cài đặt AI phía trên.');
       }
       const contents = payload.contents;
       const systemInstruction = payload.systemInstruction;
@@ -2077,14 +2108,14 @@ ${stockLines}
         geminiBody.tools = [{ googleSearch: {} }];
       }
 
-      const model = 'gemini-3.5-flash-lite';
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const model = (appData.ai && appData.ai.model) || 'gemini-2.5-flash';
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const resp = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(geminiBody)
       });
-      const data = await resp.json();
+      const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
         throw new Error(data.error?.message || `Gemini API HTTP ${resp.status}`);
       }
@@ -2099,7 +2130,12 @@ ${stockLines}
       let delay = 1000;
       const preferredProvider = payload?.preferredProvider || (appData.ai && appData.ai.primary) || 'auto';
       const apiKey = (appData.ai && appData.ai.key) || '';
-      const thirdPartyKeys = appData.ai && appData.ai.thirdPartyKeys || {};
+      const thirdPartyKeys = { ...(appData.ai && appData.ai.thirdPartyKeys) };
+      if (appData.ai && appData.ai.others) {
+        Object.keys(appData.ai.others).forEach(k => {
+          if (appData.ai.others[k]?.key) thirdPartyKeys[k] = appData.ai.others[k].key;
+        });
+      }
       const bodyPayload = { ...payload, preferredProvider, apiKey, thirdPartyKeys };
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
@@ -2123,11 +2159,14 @@ ${stockLines}
           throw new Error(data.error || `HTTP ${response.status}`);
         } catch (fetchErr) {
           if (attempt === maxRetries) {
-            try {
-              return await clientSideGeminiFallback(payload);
-            } catch (clientErr) {
-              throw clientErr;
+            if (apiKey) {
+              try {
+                return await clientSideGeminiFallback(payload);
+              } catch (clientErr) {
+                throw clientErr;
+              }
             }
+            throw fetchErr;
           }
           await new Promise(r => setTimeout(r, delay));
           delay *= 2;
@@ -2230,12 +2269,23 @@ ${stockLines}
     // ---- AI: cài đặt, ngữ cảnh đầy đủ, lưu lịch sử chat, markdown ----
     window.saveAiSettings = function () {
       if ($('ai-key')) appData.ai.key = $('ai-key').value.trim();
-      if ($('ai-model')) appData.ai.model = $('ai-model').value.trim() || 'gemini-4-hydrogen';
-      saveData(appData.ai.backupToSheet === false);
+      if ($('ai-model')) appData.ai.model = $('ai-model').value.trim() || 'gemini-2.5-flash';
+      saveData(true);
       updateAiSheetBackupStatus();
     };
     window.loadGeminiModels = async function () {
-      showToast('Ứng dụng đang sử dụng mô hình Gemini mặc định từ máy chủ.', 'info');
+      saveAiSettings();
+      if (!appData.ai.key) return showToast('Vui lòng nhập Gemini API key trước đã', 'error');
+      try {
+        const ids = await geminiModelIds();
+        const dl = $('ai-model-list');
+        if (dl && ids.length) {
+          dl.innerHTML = ids.map(m => `<option value="${m}">`).join('');
+          showToast(`Đã tìm thấy ${ids.length} model Gemini khả dụng!`, 'success');
+        }
+      } catch (e) {
+        showToast('Không lấy được danh sách model: ' + errText(e), 'error');
+      }
     };
     const _ctx0 = buildPortfolioContextSummary;
     buildPortfolioContextSummary = function () {
@@ -2778,118 +2828,402 @@ function prices_(tk){
       showToast('AI đã được cấu hình sẵn trên máy chủ.', 'info');
     };
 
-    window.saveAiPrimary = function () {
-      appData.ai = appData.ai || {};
-      if ($('ai-primary')) appData.ai.primary = $('ai-primary').value || 'auto';
+    // ---- Nhiều AI + tự chuyển khi hết lượt (Gemini, OpenRouter, DeepSeek, Groq, Anthropic, ChatGPT...) ----
+    const escHtml = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const AI_MODELS = {};
+    const errText = e => (e instanceof TypeError) ? 'Không kết nối được (trình duyệt chặn CORS hoặc mất mạng)' : String(e && e.message ? e.message : e).slice(0, 160);
+    const errMsg = x => x && typeof x === 'object' ? (x.message || JSON.stringify(x)) : (x || '');
+
+    const AI_OTHERS = [
+      { id: 'openai', name: 'ChatGPT (OpenAI)', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+      { id: 'anthropic', name: 'Claude (Anthropic)', model: 'claude-3-5-sonnet-20241022' },
+      { id: 'deepseek', name: 'DeepSeek', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+      { id: 'groq', name: 'Groq (free)', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
+      { id: 'cerebras', name: 'Cerebras (free)', base: 'https://api.cerebras.ai/v1', model: 'llama-3.3-70b' },
+      { id: 'openrouter', name: 'OpenRouter (free)', base: 'https://openrouter.ai/api/v1', model: '' },
+      { id: 'mistral', name: 'Mistral (free)', base: 'https://api.mistral.ai/v1', model: 'mistral-small-latest' },
+      { id: 'nvidia', name: 'NVIDIA NIM (free)', base: 'https://integrate.api.nvidia.com/v1', model: '' },
+      { id: 'xai', name: 'Grok (xAI)', base: 'https://api.x.ai/v1', model: 'grok-3-mini-fast' },
+      { id: 'together', name: 'Together AI', base: 'https://api.together.xyz/v1', model: '' },
+      { id: 'custom', name: 'Khác 1 (OpenAI-compatible)', base: '', model: '', custom: true },
+      { id: 'custom2', name: 'Khác 2 (OpenAI-compatible)', base: '', model: '', custom: true },
+      { id: 'custom3', name: 'Khác 3 (OpenAI-compatible)', base: '', model: '', custom: true }
+    ];
+
+    function aiCfg(id) {
+      const a = appData.ai = appData.ai || {};
+      a.others = a.others || {};
+      if (!a.others[id]) {
+        a.others[id] = {};
+        if (a.thirdPartyKeys && a.thirdPartyKeys[id]) {
+          a.others[id].key = a.thirdPartyKeys[id];
+        }
+      }
+      return a.others[id];
+    }
+
+    function renderOtherAi() {
+      const box = $('ai-others');
+      if (!box) return;
+      const cls = 'px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs';
+      box.innerHTML = AI_OTHERS.map(p => {
+        const c = aiCfg(p.id);
+        return `<div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-slate-100/60 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60">
+          <span class="sm:col-span-3 font-semibold text-slate-800 dark:text-slate-100 text-xs">${escHtml(p.name)}</span>
+          <input type="password" data-ai="${p.id}.key" value="${escHtml(c.key || '')}" placeholder="API key" class="sm:col-span-4 ${cls}" />
+          ${p.custom ? `<input data-ai="${p.id}.base" value="${escHtml(c.base || '')}" placeholder="Base URL (vd https://api.groq.com/openai/v1)" class="sm:col-span-3 ${cls}" />` : ''}
+          <input data-ai="${p.id}.model" list="ai-ml-${p.id}" onfocus="this.dataset.v=this.value;this.value=''" onblur="if(!this.value)this.value=this.dataset.v||''" value="${escHtml(c.model || '')}" placeholder="Model (${p.model ? 'mặc định ' + p.model : 'bấm Test để tự tìm'})" class="${p.custom ? 'sm:col-span-2' : 'sm:col-span-5'} ${cls}" />
+          <datalist id="ai-ml-${p.id}">${(AI_MODELS[p.id] || []).map(m => `<option value="${escHtml(m)}">`).join('')}</datalist>
+          <div class="sm:col-span-12 flex items-center gap-2 pt-1">
+            <button type="button" onclick="testProvider('${p.id}')" class="px-3 py-1 rounded-lg font-semibold bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white transition text-xs">Test</button>
+            <span id="ai-test-${p.id}" class="text-[11px] text-slate-400">Chưa test</span>
+          </div>
+        </div>`;
+      }).join('');
+
+      box.querySelectorAll('input').forEach(i => {
+        i.onchange = () => {
+          saveOtherAi();
+          if (/\.key$/.test(i.dataset.ai || '') && i.value.trim()) {
+            const provId = (i.dataset.ai || '').split('.')[0];
+            if (provId) testProvider(provId);
+          }
+        };
+      });
+
+      const primarySelect = $('ai-primary');
+      if (primarySelect) {
+        primarySelect.innerHTML = '<option value="gemini">Gemini</option>' + AI_OTHERS.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+        primarySelect.value = (appData.ai && appData.ai.primary) || 'gemini';
+      }
+    }
+
+    window.saveOtherAi = function () {
+      document.querySelectorAll('#ai-others input').forEach(i => {
+        const parts = (i.dataset.ai || '').split('.');
+        if (parts.length === 2) {
+          const [id, f] = parts;
+          aiCfg(id)[f] = i.value.trim();
+        }
+      });
+      if ($('ai-primary')) {
+        appData.ai.primary = $('ai-primary').value;
+      }
+      appData.ai.thirdPartyKeys = appData.ai.thirdPartyKeys || {};
+      AI_OTHERS.forEach(p => {
+        const c = aiCfg(p.id);
+        if (c.key) appData.ai.thirdPartyKeys[p.id] = c.key;
+      });
       saveData(true);
-      showToast('Đã lưu thứ tự ưu tiên AI (dùng chung cho Cố vấn & Đọc File/Sheet)!');
+    };
+    window.saveAiThirdPartyKeys = window.saveOtherAi;
+
+    window.saveAiPrimary = function () {
+      if ($('ai-primary')) appData.ai.primary = $('ai-primary').value;
+      saveData(true);
+      showToast('Đã lưu thứ tự ưu tiên AI!');
     };
 
-    window.testServerAiProviders = async function () {
-      const box = $('ai-test-results');
-      const btn = $('btn-test-server-ai');
-      if ($('ai-key')) {
-        appData.ai.key = $('ai-key').value.trim();
-        saveData(true);
-      }
-      if (box) {
-        box.classList.remove('hidden');
-        box.innerHTML = '<div class="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500">⏳ Đang kiểm tra Gemini và các API dự phòng...</div>';
-      }
-      if (btn) btn.disabled = true;
-
-      const results = [];
-      try {
-        const resp = await fetch('/api/ai/test', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ apiKey: appData.ai.key })
-        });
-        if (resp.ok) {
-          const data = await resp.json().catch(() => ({}));
-          if (Array.isArray(data.results)) {
-            results.push(...data.results);
-          }
+    function aiChain() {
+      const ids = ['gemini', ...AI_OTHERS.map(x => x.id)];
+      const p = (appData.ai && appData.ai.primary) || 'gemini';
+      const ordered = (p === 'gemini' || p === 'auto')
+        ? ['gemini', ...ids.filter(x => x !== 'gemini')]
+        : [p, ...ids.filter(x => x !== p)];
+      return ordered.filter(id => {
+        if (id === 'gemini') {
+          return Boolean(appData.ai && appData.ai.key) || true;
         }
-      } catch {}
+        const c = aiCfg(id);
+        const meta = AI_OTHERS.find(x => x.id === id) || {};
+        const key = c.key || (appData.ai.thirdPartyKeys && appData.ai.thirdPartyKeys[id]);
+        const base = c.base || meta.base;
+        return Boolean(key && (!meta.custom || base));
+      });
+    }
 
-      const personalKey = (appData.ai && appData.ai.key || '').trim();
-      if (personalKey) {
-        const t0 = Date.now();
+    async function callProvider(id, system, msgs, retries, modelOverride) {
+      if (id === 'gemini') {
+        const gemKey = (appData.ai && appData.ai.key || '').trim();
+        if (gemKey) {
+          const m = modelOverride || (appData.ai && appData.ai.model) || 'gemini-2.5-flash';
+          const r = await callGeminiWithRetry({
+            contents: msgs.map(item => ({ role: item.role === 'user' ? 'user' : 'model', parts: [{ text: item.text }] })),
+            tools: modelOverride ? undefined : [{ google_search: {} }],
+            systemInstruction: system ? { parts: [{ text: system }] } : undefined
+          }, retries);
+          const c = r && r.candidates && r.candidates[0];
+          const g = c && c.groundingMetadata;
+          const ch = (g && (g.groundingChunks || g.groundingAttributions)) || [];
+          const reply = c && c.content && c.content.parts.map(p => p.text).filter(Boolean).join('\n');
+          if (!reply) throw new Error('Gemini trả về phản hồi rỗng');
+          return {
+            name: `Gemini (${m})`,
+            text: reply,
+            sources: ch.map(x => ({ uri: x.web && x.web.uri, title: x.web && x.web.title })).filter(s => s.uri && s.title)
+          };
+        }
+        const r = await callServerAi({
+          contents: msgs.map(item => ({ role: item.role === 'user' ? 'user' : 'model', parts: [{ text: item.text }] })),
+          systemInstruction: system,
+          useSearch: !modelOverride,
+          responseMimeType: modelOverride === 'json' ? 'application/json' : undefined
+        }, retries);
+        return { name: r.engine || 'Gemini (Server)', text: r.text, sources: r.sources || [] };
+      }
+
+      const meta = AI_OTHERS.find(x => x.id === id);
+      const c = aiCfg(id);
+      const model = modelOverride || c.model || (meta && meta.model);
+      if (!model) throw new Error('chưa có tên model (bấm Test để tự tìm hoặc điền model cho ' + (meta ? meta.name : id) + ')');
+      const chat = msgs.map(m => ({ role: m.role, content: m.text }));
+
+      if (id === 'anthropic') {
+        const key = c.key || (appData.ai.thirdPartyKeys && appData.ai.thirdPartyKeys.anthropic);
+        if (!key) throw new Error('chưa nhập API key cho Claude');
         try {
-          const testUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(personalKey)}`;
-          const r = await fetch(testUrl, {
+          const r = await fetch('https://api.anthropic.com/v1/messages', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] })
+            headers: {
+              'content-type': 'application/json',
+              'x-api-key': key,
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true'
+            },
+            body: JSON.stringify({ model, max_tokens: 2048, system, messages: chat })
           });
           const j = await r.json();
-          const ok = r.ok && Boolean(j.candidates?.[0]);
-          results.unshift({
-            id: 'personal-gemini',
-            label: 'Gemini Cá Nhân (Nhập tay)',
-            ok,
-            latencyMs: Date.now() - t0,
-            detail: ok ? 'Sẵn sàng & Hoạt động hoàn hảo' : (j.error?.message || `HTTP ${r.status}`)
-          });
-        } catch (err) {
-          results.unshift({
-            id: 'personal-gemini',
-            label: 'Gemini Cá Nhân (Nhập tay)',
-            ok: false,
-            latencyMs: Date.now() - t0,
-            detail: err instanceof Error ? err.message : String(err)
-          });
+          if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + ((j.error && j.error.message) || ''));
+          const text = (j.content || []).map(x => x.text || '').join('');
+          if (!text) throw new Error('Phản hồi rỗng');
+          return { name: meta.name + ` (${model})`, text, sources: [] };
+        } catch (browserErr) {
+          try {
+            const sRes = await callServerAi({
+              contents: chat.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })),
+              systemInstruction: system,
+              preferredProvider: 'anthropic'
+            }, 0);
+            if (sRes && sRes.text) return { name: sRes.engine || meta.name, text: sRes.text, sources: [] };
+          } catch {}
+          throw browserErr;
         }
       }
 
-      if (box) {
-        if (!results.length) {
-          box.innerHTML = '<div class="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200">Chưa có API key nào được cấu hình. Vui lòng nhập Gemini API Key cá nhân ở trên hoặc cấu hình Secrets trên máy chủ.</div>';
-        } else {
-          box.innerHTML = results.map(r => {
-            const badge = r.ok
-              ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold">OK</span>'
-              : '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-bold">LỖI</span>';
-            return `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
-              <div class="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">${badge}<span>${escHtml(r.label)}</span><span class="text-[10px] text-slate-400">(${r.latencyMs || 0}ms)</span></div>
-              <div class="text-[11px] ${r.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'} truncate max-w-md">${escHtml(r.detail || '')}</div>
-            </div>`;
-          }).join('');
-        }
-      }
-      const okCount = results.filter(r => r.ok).length;
-      showToast(results.length ? `Kiểm tra xong: ${okCount}/${results.length} AI sẵn sàng` : 'Chưa có API nào được cấu hình', okCount > 0 ? 'success' : 'error');
-      if (btn) btn.disabled = false;
-    };
+      const key = c.key || (appData.ai.thirdPartyKeys && appData.ai.thirdPartyKeys[id]);
+      if (!key) throw new Error('chưa nhập API key cho ' + (meta ? meta.name : id));
+      const baseUrl = (c.base || (meta && meta.base) || '').replace(/\/$/, '');
+      if (!baseUrl) throw new Error('chưa có Base URL cho ' + (meta ? meta.name : id));
 
-    window.saveAiThirdPartyKeys = function () {
-      appData.ai = appData.ai || {};
-      appData.ai.thirdPartyKeys = {
-        openrouter: document.getElementById('tp-openrouter')?.value.trim() || '',
-        deepseek: document.getElementById('tp-deepseek')?.value.trim() || '',
-        openai: document.getElementById('tp-openai')?.value.trim() || '',
-        groq: document.getElementById('tp-groq')?.value.trim() || '',
-        anthropic: document.getElementById('tp-anthropic')?.value.trim() || '',
-        cerebras: document.getElementById('tp-cerebras')?.value.trim() || '',
+      try {
+        const r = await fetch(baseUrl + '/chat/completions', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            Authorization: 'Bearer ' + key,
+            'HTTP-Referer': 'https://devic.wealth',
+            'X-Title': 'DEVIC Wealth AI'
+          },
+          body: JSON.stringify({
+            model,
+            messages: [{ role: 'system', content: system }, ...chat]
+          })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + ((j.error && j.error.message) || ''));
+        const text = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+        if (!text) throw new Error('Phản hồi rỗng');
+        return { name: (meta ? meta.name : id) + ` (${model})`, text, sources: [] };
+      } catch (directErr) {
+        try {
+          const sRes = await callServerAi({
+            contents: chat.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })),
+            systemInstruction: system,
+            preferredProvider: id
+          }, 0);
+          if (sRes && sRes.text) return { name: sRes.engine || (meta ? meta.name : id), text: sRes.text, sources: [] };
+        } catch {}
+        throw directErr;
+      }
+    }
+
+    async function sendMessageToGeminiAdvisor(userText) {
+      if (isAiChatLoading) return;
+      aiChatHistory.push({ role: 'user', text: userText });
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        aiChatHistory.push({
+          role: 'assistant',
+          isError: true,
+          text: 'Ứng dụng đang ở chế độ Offline nên chưa thể gọi AI trực tuyến. Mọi dữ liệu tài sản, giao dịch và cổ tức bạn nhập vẫn được lưu an toàn trong IndexedDB.'
+        });
+        renderAiChatMessages();
+        return;
+      }
+      isAiChatLoading = true;
+      renderAiChatMessages();
+
+      const today = new Date().toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      const system = `Bạn là Cố Vấn Tài Chính Cá Nhân & Quản Lý Danh Mục chuyên sâu của DEVIC Wealth tại Việt Nam. Hôm nay: ${today}.\n\nDữ liệu thực tế của khách:\n${buildPortfolioContextSummary()}\n\nNguyên tắc: trả lời trực diện, đúng trọng tâm; tính cụ thể số tiền VNĐ cho từng lớp tài sản/mã dựa trên tỷ trọng hiện tại; đối chiếu Tháp tài sản 4 tầng; ưu tiên mã cổ tức A+/A Core (QNS, IDC, TLG, NTP) để lấp tháng trống nếu có. Nếu có Google Search thì tra thị trường mới nhất. Không hứa hẹn lợi nhuận.`;
+      const msgs = aiChatHistory.slice(-10).filter(m => !m.isError);
+      while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+
+      const chain = aiChain();
+      const fails = [];
+      try {
+        if (!chain.length) {
+          throw new Error('Chưa có API key nào — vui lòng điền ít nhất 1 AI trong khung Cài đặt phía trên ô chat.');
+        }
+        for (const id of chain) {
+          try {
+            const r = await callProvider(id, system, msgs, chain.length > 1 ? 0 : 2);
+            if (!r.text) throw new Error('phản hồi rỗng');
+            const replyText = r.name && (!/^Gemini/i.test(r.name) || fails.length > 0)
+              ? `${r.text}\n\n🔁 Trả lời bởi ${r.name}${fails.length ? ` (${fails.join('; ')})` : ''}`
+              : r.text;
+            aiChatHistory.push({ role: 'assistant', text: replyText, sources: r.sources || [] });
+            return;
+          } catch (e) {
+            const provMeta = AI_OTHERS.find(x => x.id === id);
+            const name = provMeta ? provMeta.name : (id === 'gemini' ? 'Gemini' : id);
+            const errMsg = e instanceof Error ? e.message : String(e);
+            fails.push(name + ': ' + errMsg.slice(0, 100));
+          }
+        }
+        throw new Error('Tất cả AI đều lỗi → ' + fails.join(' | '));
+      } catch (err) {
+        aiChatHistory.push({
+          role: 'assistant',
+          isError: true,
+          text: 'Không gọi được AI: ' + (err instanceof Error ? err.message : String(err))
+        });
+      } finally {
+        isAiChatLoading = false;
+        renderAiChatMessages();
+      }
+    }
+
+    async function listModels(id) {
+      const c = aiCfg(id), meta = AI_OTHERS.find(x => x.id === id);
+      if (!c.key) throw new Error('Chưa có key');
+      if (id === 'anthropic') {
+        const r = await fetch('https://api.anthropic.com/v1/models?limit=100', {
+          headers: {
+            'x-api-key': c.key,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true'
+          }
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + errMsg(j.error));
+        return (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean);
+      }
+      const base = (c.base || (meta && meta.base) || '').replace(/\/$/, '');
+      if (!base) throw new Error('Chưa có base URL');
+      const r = await fetch(base + '/models', {
+        headers: { Authorization: 'Bearer ' + c.key }
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + errMsg(j.error));
+      return (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean);
+    }
+
+    async function geminiModelIds() {
+      const key = (appData.ai && appData.ai.key) || '';
+      if (!key) throw new Error('Chưa có Gemini API key');
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(key));
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + errMsg(j.error));
+      return (j.models || []).filter(m => /gemini/.test(m.name) && (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', '')).sort().reverse();
+    }
+
+    function pickCandidates(id, ids) {
+      const bad = /embed|whisper|tts|guard|moderation|image|rerank|audio|dall|transcribe|safety|reward|ocr|vision-preview/i;
+      let l = ids.filter(m => !bad.test(m));
+      if (id === 'openrouter') l = l.filter(m => /:free$/.test(m));
+      const pref = m => /llama-3|gpt-oss|qwen|mistral|gemma|deepseek|claude|grok|nemotron/i.test(m) ? 1 : 0;
+      return l.sort((a, b) => pref(b) - pref(a)).slice(0, 5);
+    }
+
+    window.testProvider = async function (id) {
+      const out = $('ai-test-' + id);
+      const set = (t, ok) => {
+        if (!out) return;
+        out.textContent = t;
+        out.className = 'text-[11px] font-semibold ' + (ok === true ? 'text-emerald-600 dark:text-emerald-400' : ok === false ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500');
       };
-      saveData(true);
-      showToast('Đã lưu các API Key bên thứ 3 vào thiết bị!');
+      const meta = AI_OTHERS.find(x => x.id === id);
+      id === 'gemini' ? saveAiSettings() : saveOtherAi();
+      const c = id === 'gemini' ? appData.ai : aiCfg(id);
+      if (!c.key) return set('Chưa nhập API key', false);
+      if (meta && meta.custom && !c.base) return set('Chưa nhập Base URL', false);
+      set('Đang test...');
+      let ids = [], keyOk = false, listErr = null;
+      try {
+        try {
+          ids = id === 'gemini' ? await geminiModelIds() : await listModels(id);
+          keyOk = true;
+        } catch (e) {
+          if (id === 'gemini' || /HTTP (401|403)/.test(e.message)) throw e;
+          listErr = e;
+        }
+        AI_MODELS[id] = ids;
+        const dl = $(id === 'gemini' ? 'ai-model-list' : 'ai-ml-' + id);
+        if (dl && ids.length) dl.innerHTML = ids.map(m => `<option value="${m}">`).join('');
+        const model = id === 'gemini' ? (appData.ai.model || 'gemini-2.5-flash') : (c.model || (meta && meta.model));
+        const cands = id === 'gemini'
+          ? ids.filter(m => /flash/.test(m) && !/image|tts|live|embed|audio|thinking/.test(m)).slice(0, 4)
+          : pickCandidates(id, ids);
+        const tries = [...new Set([model, ...cands].filter(Boolean))];
+        if (!tries.length) return set(keyOk ? `Key hợp lệ (${ids.length} model) nhưng chưa chọn được model — bấm vào ô Model để chọn` : '✗ Không lấy được danh sách model: ' + (listErr ? errText(listErr) : 'trống') + ' — thử nhập model thủ công', keyOk ? true : false);
+        let last = '';
+        for (const m of tries) {
+          try {
+            const t0 = Date.now();
+            const r = await callProvider(id, 'Trả lời cực ngắn.', [{ role: 'user', text: 'Trả lời đúng 1 từ: OK' }], 0, m);
+            if (!r.text) throw new Error('phản hồi rỗng');
+            if (m !== model) {
+              if (id === 'gemini') {
+                appData.ai.model = m;
+                if ($('ai-model')) $('ai-model').value = m;
+              } else {
+                aiCfg(id).model = m;
+                const inp = document.querySelector(`[data-ai="${id}.model"]`);
+                if (inp) inp.value = m;
+              }
+              saveData(true);
+            }
+            return set(`✓ Dùng được • model ${m} • ${Date.now() - t0}ms`, true);
+          } catch (e) {
+            last = m + ': ' + errText(e);
+            if (/HTTP (401|403)/.test(e.message)) break;
+          }
+        }
+        if (id === 'gemini') appData.ai.model = model;
+        set((/429/.test(last) ? (keyOk ? '✗ Key đúng nhưng hết lượt/credit (429) — ' : '✗ ') : '✗ ') + last, false);
+      } catch (e) {
+        set('✗ ' + (/HTTP (401|403)/.test(e.message) ? 'Key sai hoặc không có quyền — ' : '') + errText(e), false);
+      }
     };
+
+    window.testAllProviders = async function () {
+      const ids = ['gemini', ...AI_OTHERS.map(x => x.id)];
+      let tested = 0;
+      for (const id of ids) {
+        const c = id === 'gemini' ? appData.ai : aiCfg(id);
+        if (c && c.key) {
+          tested++;
+          await window.testProvider(id);
+        }
+      }
+      showToast(tested ? `Đã test xong ${tested} AI có key` : 'Chưa có AI nào được nhập key', tested ? 'success' : 'info');
+    };
+    window.testServerAiProviders = window.testAllProviders;
 
     function initExtras() {
       if ($('ai-key')) $('ai-key').value = appData.ai.key || '';
       if ($('ai-model')) $('ai-model').value = appData.ai.model || '';
-      if ($('ai-primary')) $('ai-primary').value = (appData.ai && appData.ai.primary) || 'auto';
-      if (appData.ai && appData.ai.thirdPartyKeys) {
-        const tp = appData.ai.thirdPartyKeys;
-        if (document.getElementById('tp-openrouter')) document.getElementById('tp-openrouter').value = tp.openrouter || '';
-        if (document.getElementById('tp-deepseek')) document.getElementById('tp-deepseek').value = tp.deepseek || '';
-        if (document.getElementById('tp-openai')) document.getElementById('tp-openai').value = tp.openai || '';
-        if (document.getElementById('tp-groq')) document.getElementById('tp-groq').value = tp.groq || '';
-        if (document.getElementById('tp-anthropic')) document.getElementById('tp-anthropic').value = tp.anthropic || '';
-        if (document.getElementById('tp-cerebras')) document.getElementById('tp-cerebras').value = tp.cerebras || '';
-      }
+      renderOtherAi();
+      if ($('ai-primary')) $('ai-primary').value = (appData.ai && appData.ai.primary) || 'gemini';
       if ($('sync-url')) $('sync-url').value = appData.sync.url || '';
       if ($('sync-token')) $('sync-token').value = appData.sync.token || '';
       if ($('sync-auto')) $('sync-auto').checked = appData.sync.auto !== false;
@@ -2897,52 +3231,6 @@ function prices_(tk){
       if ($('stock-sheet-url') && appData.stockSheetUrl) $('stock-sheet-url').value = appData.stockSheetUrl;
       initStockSheetDropzone();
       updateAiSheetBackupStatus();
-    }
-
-    const AI_OTHERS = [];
-    function aiCfg(id) { const a = appData.ai; a.others = a.others || {}; return (a.others[id] = a.others[id] || {}); }
-    function renderOtherAi() {}
-    window.saveOtherAi = function () {};
-    function aiChain() { return ['gemini']; }
-    async function callProvider(id, system, msgs, retries, modelOverride) {
-      const contents = msgs.map(m => ({
-        role: m.role === 'user' ? 'user' : 'model',
-        parts: [{ text: m.text }]
-      }));
-      const r = await callServerAi({
-        contents,
-        systemInstruction: system,
-        useSearch: !modelOverride,
-        responseMimeType: modelOverride === 'json' ? 'application/json' : undefined
-      }, retries);
-      return { name: r.engine || 'Gemini AI', text: r.text, sources: r.sources || [] };
-    }
-    async function sendMessageToGeminiAdvisor(userText) {
-      if (isAiChatLoading) return;
-      aiChatHistory.push({ role: 'user', text: userText });
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        aiChatHistory.push({ role: 'assistant', isError: true, text: 'Ứng dụng đang ở chế độ Offline nên chưa thể gọi AI trực tuyến. Mọi dữ liệu tài sản, giao dịch và cổ tức bạn nhập vẫn được lưu an toàn trong IndexedDB.' });
-        renderAiChatMessages();
-        return;
-      }
-      isAiChatLoading = true; renderAiChatMessages();
-      const today = new Date().toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-      const system = `Bạn là Cố Vấn Tài Chính Cá Nhân & Quản Lý Danh Mục chuyên sâu của DEVIC Wealth tại Việt Nam. Hôm nay: ${today}.\n\nDữ liệu thực tế của khách:\n${buildPortfolioContextSummary()}\n\nNguyên tắc: trả lời trực diện, đúng trọng tâm; tính cụ thể số tiền VNĐ cho từng lớp tài sản/mã dựa trên tỷ trọng hiện tại; đối chiếu Tháp tài sản 4 tầng; nếu dữ liệu đang trống thì hướng dẫn ngắn gọn cách bắt đầu. Nếu dùng tìm kiếm thì tra dữ liệu mới nhất. Không hứa hẹn lợi nhuận.`;
-      const msgs = aiChatHistory.slice(-10).filter(m => !m.isError);
-      while (msgs.length && msgs[0].role !== 'user') msgs.shift();
-      try {
-        const r = await callProvider('gemini', system, msgs, 2);
-        if (!r.text) throw new Error('phản hồi rỗng');
-        const replyText = r.name && !/^Gemini/i.test(r.name)
-          ? `${r.text}\n\n🔁 Trả lời bởi ${r.name}`
-          : r.text;
-        aiChatHistory.push({ role: 'assistant', text: replyText, sources: r.sources });
-      } catch (err) {
-        aiChatHistory.push({ role: 'assistant', isError: true, text: 'Không gọi được AI: ' + (err && err.message ? err.message : String(err)) });
-      } finally {
-        isAiChatLoading = false;
-        renderAiChatMessages();
-      }
     }
     // Server-side Gemini AI handles key & model routing automatically.
     // ---- Hồ sơ & mục tiêu tài chính: AI luôn nhớ, đồng bộ lên Google Sheet cùng dữ liệu ----
@@ -2967,7 +3255,6 @@ function prices_(tk){
       return (t ? 'HỒ SƠ & MỤC TIÊU CỦA KHÁCH (luôn bám sát khi tư vấn, nhắc lại khi liên quan):\n' + t + '\n\n' : '') + _ctx1();
     };
     // ---- Lưu câu trả lời hay của AI thành "luận điểm đầu tư" ----
-    const escHtml = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     function insightBtn(msg) {
       const i = aiChatHistory.indexOf(msg);
       if (msg.isError || i < 1) return '';
@@ -3114,7 +3401,17 @@ function prices_(tk){
         appData.selectedMonthId = appData.monthlyAssets[appData.monthlyAssets.length - 1].id;
         let ctx; try { ctx = buildPortfolioContextSummary(); } finally { appData.selectedMonthId = keep; }
         const system = `Bạn là Cố Vấn Tài Chính DEVIC Wealth tại Việt Nam, lập báo cáo chẩn đoán danh mục. Hôm nay: ${new Date().toLocaleDateString('vi-VN')}.\n\n${ctx}\n\nChỉ trả về DUY NHẤT một JSON hợp lệ (không markdown, không giải thích) dạng {"score":số nguyên 40-98,"label":"nhãn ngắn","summary":"2-3 câu tóm tắt kỳ gần nhất, nêu thay đổi so với kỳ trước","strengths":["3-4 điểm mạnh"],"warnings":["2-4 cảnh báo"],"actions":["3-4 khuyến nghị hành động cụ thể, có số tiền/mã/tỷ trọng"]}. Mỗi mục tối đa 220 ký tự, bắt đầu bằng cụm tiêu đề in đậm dạng **Tiêu đề:**. Chỉ dựa trên dữ liệu ở trên, không bịa số liệu; bám hồ sơ, mục tiêu và luận điểm đã chốt của khách nếu có.`;
-        const r = await callProvider('gemini', system, [{ role: 'user', text: 'Lập báo cáo chẩn đoán theo dữ liệu mới nhất, chỉ trả JSON.' }], 1, 'json');
+        const chain = aiChain();
+        let r = null, lastErr = null;
+        for (const id of chain) {
+          try {
+            r = await callProvider(id, system, [{ role: 'user', text: 'Lập báo cáo chẩn đoán theo dữ liệu mới nhất, chỉ trả JSON.' }], 1, 'json');
+            if (r && r.text) break;
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        if (!r) throw (lastErr || new Error('Không có AI nào khả dụng để lập báo cáo'));
         appData.advisorReport = { ...parseReportJson(r.text), hash, at: Date.now(), via: r.name };
         advFailedHash = null; saveData(); paintReport(appData.advisorReport);
         if (isManual) showToast('Đã cập nhật báo cáo bằng ' + r.name + '!');
