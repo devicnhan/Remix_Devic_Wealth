@@ -2787,39 +2787,79 @@ function prices_(tk){
     window.testServerAiProviders = async function () {
       const box = $('ai-test-results');
       const btn = $('btn-test-server-ai');
+      if ($('ai-key')) {
+        appData.ai.key = $('ai-key').value.trim();
+        saveData(true);
+      }
       if (box) {
         box.classList.remove('hidden');
-        box.innerHTML = '<div class="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500">⏳ Đang kiểm tra Gemini và các API dự phòng trong Secrets (tự dò model khả dụng)...</div>';
+        box.innerHTML = '<div class="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500">⏳ Đang kiểm tra Gemini và các API dự phòng...</div>';
       }
       if (btn) btn.disabled = true;
+
+      const results = [];
       try {
-        const resp = await fetch('/api/ai/test', { method: 'POST' });
-        const data = await resp.json().catch(() => ({}));
-        const results = Array.isArray(data.results) ? data.results : [];
-        if (box) {
-          if (!results.length) {
-            box.innerHTML = '<div class="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200">Chưa phát hiện API key nào trong Secrets của dự án.</div>';
-          } else {
-            box.innerHTML = results.map(r => {
-              const badge = r.ok
-                ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold">OK</span>'
-                : '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-bold">LỖI</span>';
-              return `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
-                <div class="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">${badge}<span>${escHtml(r.label)}</span><span class="text-[10px] text-slate-400">(${r.latencyMs || 0}ms)</span></div>
-                <div class="text-[11px] ${r.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'} truncate max-w-md">${escHtml(r.detail || '')}</div>
-              </div>`;
-            }).join('');
+        const resp = await fetch('/api/ai/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey: appData.ai.key })
+        });
+        if (resp.ok) {
+          const data = await resp.json().catch(() => ({}));
+          if (Array.isArray(data.results)) {
+            results.push(...data.results);
           }
         }
-        const okCount = results.filter(r => r.ok).length;
-        showToast(results.length ? `Kiểm tra xong: ${okCount}/${results.length} AI sẵn sàng` : 'Chưa có API nào được cấu hình trong Secrets', okCount > 0 ? 'success' : 'error');
-      } catch (err) {
-        const msg = err && err.message ? err.message : String(err);
-        if (box) box.innerHTML = `<div class="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 text-rose-600">⚠ Lỗi kiểm tra: ${escHtml(msg)}</div>`;
-        showToast('Lỗi kiểm tra AI: ' + msg, 'error');
-      } finally {
-        if (btn) btn.disabled = false;
+      } catch {}
+
+      const personalKey = (appData.ai && appData.ai.key || '').trim();
+      if (personalKey) {
+        const t0 = Date.now();
+        try {
+          const testUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(personalKey)}`;
+          const r = await fetch(testUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] })
+          });
+          const j = await r.json();
+          const ok = r.ok && Boolean(j.candidates?.[0]);
+          results.unshift({
+            id: 'personal-gemini',
+            label: 'Gemini Cá Nhân (Nhập tay)',
+            ok,
+            latencyMs: Date.now() - t0,
+            detail: ok ? 'Sẵn sàng & Hoạt động hoàn hảo' : (j.error?.message || `HTTP ${r.status}`)
+          });
+        } catch (err) {
+          results.unshift({
+            id: 'personal-gemini',
+            label: 'Gemini Cá Nhân (Nhập tay)',
+            ok: false,
+            latencyMs: Date.now() - t0,
+            detail: err instanceof Error ? err.message : String(err)
+          });
+        }
       }
+
+      if (box) {
+        if (!results.length) {
+          box.innerHTML = '<div class="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200">Chưa có API key nào được cấu hình. Vui lòng nhập Gemini API Key cá nhân ở trên hoặc cấu hình Secrets trên máy chủ.</div>';
+        } else {
+          box.innerHTML = results.map(r => {
+            const badge = r.ok
+              ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold">OK</span>'
+              : '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 font-bold">LỖI</span>';
+            return `<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+              <div class="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">${badge}<span>${escHtml(r.label)}</span><span class="text-[10px] text-slate-400">(${r.latencyMs || 0}ms)</span></div>
+              <div class="text-[11px] ${r.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'} truncate max-w-md">${escHtml(r.detail || '')}</div>
+            </div>`;
+          }).join('');
+        }
+      }
+      const okCount = results.filter(r => r.ok).length;
+      showToast(results.length ? `Kiểm tra xong: ${okCount}/${results.length} AI sẵn sàng` : 'Chưa có API nào được cấu hình', okCount > 0 ? 'success' : 'error');
+      if (btn) btn.disabled = false;
     };
 
     function initExtras() {
