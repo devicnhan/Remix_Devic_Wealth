@@ -2052,26 +2052,85 @@ ${stockLines}
       sendMessageToGeminiAdvisor(text);
     };
 
+    async function clientSideGeminiFallback(payload) {
+      const apiKey = (appData.ai && appData.ai.key || '').trim();
+      if (!apiKey) {
+        throw new Error('Chưa có API key. Vui lòng nhập Gemini API Key trong Cài đặt AI (dành cho Cloudflare / GitHub Pages / Chạy độc lập).');
+      }
+      const contents = payload.contents;
+      const systemInstruction = payload.systemInstruction;
+      const useSearch = Boolean(payload.useSearch);
+
+      const geminiBody = {};
+      if (systemInstruction) {
+        geminiBody.systemInstruction = { parts: [{ text: systemInstruction }] };
+      }
+      if (Array.isArray(contents)) {
+        geminiBody.contents = contents.map(c => {
+          if (typeof c === 'string') return { role: 'user', parts: [{ text: c }] };
+          return c;
+        });
+      } else {
+        geminiBody.contents = [{ role: 'user', parts: [{ text: String(contents) }] }];
+      }
+      if (useSearch) {
+        geminiBody.tools = [{ googleSearch: {} }];
+      }
+
+      const model = 'gemini-3.5-flash-lite';
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(geminiBody)
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error?.message || `Gemini API HTTP ${resp.status}`);
+      }
+      const candidate = data.candidates?.[0];
+      const text = candidate?.content?.parts?.[0]?.text || '';
+      const chunks = candidate?.groundingMetadata?.groundingChunks || [];
+      const sources = chunks.map(c => ({ uri: c?.web?.uri || '', title: c?.web?.title || '' })).filter(s => s.uri && s.title);
+      return { ok: true, text, sources, engine: `Gemini Client (${model})` };
+    }
+
     async function callServerAi(payload, maxRetries = 2) {
       let delay = 1000;
       const preferredProvider = payload?.preferredProvider || (appData.ai && appData.ai.primary) || 'auto';
-      const bodyPayload = { ...payload, preferredProvider };
+      const apiKey = (appData.ai && appData.ai.key) || '';
+      const bodyPayload = { ...payload, preferredProvider, apiKey };
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        const response = await fetch('/api/ai/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(bodyPayload)
-        });
-        const data = await response.json().catch(() => ({}));
-        if (response.ok && data.ok) {
-          return data;
-        }
-        if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+        try {
+          const response = await fetch('/api/ai/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(bodyPayload)
+          });
+          const data = await response.json().catch(() => ({}));
+          if (response.ok && data.ok) {
+            return data;
+          }
+          if (response.status === 404) {
+            return await clientSideGeminiFallback(payload);
+          }
+          if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+            await new Promise(r => setTimeout(r, delay));
+            delay *= 2;
+            continue;
+          }
+          throw new Error(data.error || `HTTP ${response.status}`);
+        } catch (fetchErr) {
+          if (attempt === maxRetries) {
+            try {
+              return await clientSideGeminiFallback(payload);
+            } catch (clientErr) {
+              throw clientErr;
+            }
+          }
           await new Promise(r => setTimeout(r, delay));
           delay *= 2;
-          continue;
         }
-        throw new Error(data.error || `HTTP ${response.status}`);
       }
     }
 
@@ -2565,7 +2624,8 @@ function prices_(tk){
             fileName: isRawOrFile && hasFile ? pendingStockFile.name : '',
             fileMimeType: isRawOrFile && hasFile ? pendingStockFile.mimeType : '',
             fileBase64: isRawOrFile && hasFile ? pendingStockFile.base64 : '',
-            preferredProvider: (appData.ai && appData.ai.primary) || 'auto'
+            preferredProvider: (appData.ai && appData.ai.primary) || 'auto',
+            apiKey: (appData.ai && appData.ai.key) || ''
           })
         });
         const data = await resp.json();

@@ -953,7 +953,15 @@
           <summary class="cursor-pointer font-semibold text-emerald-600 dark:text-emerald-400">
             AI dự phòng bên thứ 3 &amp; Test API (dùng chung cho Cố vấn &amp; Đọc File/Sheet)
           </summary>
-          <div class="mt-3 space-y-2.5">
+          <div class="mt-3 space-y-3">
+            <div>
+              <label class="block font-semibold mb-1 text-slate-700 dark:text-slate-200">Gemini API Key cá nhân (Dành cho Cloudflare / GitHub Pages / Chạy độc lập)</label>
+              <div class="flex gap-2">
+                <input type="password" id="ai-key" onchange="saveAiSettings()" placeholder="AIzaSy..." class="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs" />
+                <button type="button" onclick="saveAiSettings()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white font-semibold hover:bg-slate-700">Lưu Key</button>
+              </div>
+            </div>
+
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <label class="flex items-center gap-2 font-semibold">
                 <span>Ưu tiên dùng trước:</span>

@@ -210,8 +210,8 @@ function getConfiguredProviderNames(): string[] {
   return list;
 }
 
-function getGeminiClientOrNull(): GoogleGenAI | null {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+function getGeminiClientOrNull(clientApiKey?: string): GoogleGenAI | null {
+  const apiKey = (clientApiKey || process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
@@ -628,13 +628,14 @@ async function callThirdPartyWithAutoModel(
 async function generateWithAllProviders(
   contents: unknown,
   config: Record<string, unknown>,
-  preferredProvider?: string
+  preferredProvider?: string,
+  clientApiKey?: string
 ): Promise<{
   text: string;
   engine: string;
   sources: Array<{ uri: string; title: string }>;
 }> {
-  const ai = getGeminiClientOrNull();
+  const ai = getGeminiClientOrNull(clientApiKey);
   const thirdPartyAll = getConfiguredThirdPartyProviders();
   let lastErr: unknown = new Error('Chưa cấu hình API AI nào trên máy chủ.');
 
@@ -1172,7 +1173,7 @@ ${trimmedTable ? `\nDữ liệu bảng/văn bản đính kèm:\n\`\`\`\n${trimme
           },
           required: ['summary', 'openPositions'],
         },
-      }, preferredProvider);
+      }, preferredProvider, typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : undefined);
 
       const parsed = JSON.parse(stripJsonCodeFences(aiRes.text || '{}')) as {
         summary?: string;
@@ -1297,7 +1298,8 @@ ${trimmedTable ? `\nDữ liệu bảng/văn bản đính kèm:\n\`\`\`\n${trimme
         config.responseMimeType = responseMimeType;
       }
 
-      const result = await generateWithAllProviders(contents, config, preferredProvider);
+      const clientApiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : undefined;
+      const result = await generateWithAllProviders(contents, config, preferredProvider, clientApiKey);
 
       res.json({
         ok: true,
