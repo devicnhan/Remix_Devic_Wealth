@@ -639,7 +639,8 @@ async function generateWithAllProviders(
   config: Record<string, unknown>,
   preferredProvider?: string,
   clientApiKey?: string,
-  clientThirdPartyKeys?: Record<string, string>
+  clientThirdPartyKeys?: Record<string, string>,
+  options?: { modelOverride?: string; customBase?: string; customKey?: string }
 ): Promise<{
   text: string;
   engine: string;
@@ -655,6 +656,47 @@ async function generateWithAllProviders(
   const expectJson = config.responseMimeType === 'application/json';
   const isPdf = media?.mimeType === 'application/pdf';
   const isImage = Boolean(media && media.mimeType.startsWith('image/'));
+
+  if (options?.customKey && (options.customBase || pref)) {
+    const defaultBases: Record<string, string> = {
+      deepseek: 'https://api.deepseek.com/v1/chat/completions',
+      groq: 'https://api.groq.com/openai/v1/chat/completions',
+      cerebras: 'https://api.cerebras.ai/v1/chat/completions',
+      openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+      mistral: 'https://api.mistral.ai/v1/chat/completions',
+      openai: 'https://api.openai.com/v1/chat/completions',
+      nvidia: 'https://integrate.api.nvidia.com/v1/chat/completions',
+      xai: 'https://api.x.ai/v1/chat/completions',
+      together: 'https://api.together.xyz/v1/chat/completions'
+    };
+    const bUrl = options.customBase
+      ? (options.customBase.endsWith('/chat/completions') ? options.customBase : options.customBase.replace(/\/$/, '') + '/chat/completions')
+      : (defaultBases[pref] || 'https://api.openai.com/v1/chat/completions');
+    const existing = thirdPartyAll.find(p => p.id === pref);
+    if (existing) {
+      existing.apiKey = options.customKey;
+      if (options.modelOverride) existing.model = options.modelOverride;
+      if (options.customBase) existing.baseUrl = bUrl;
+    } else {
+      thirdPartyAll.unshift({
+        id: pref || 'custom',
+        label: `${getProviderDisplayName(pref)} (${options.modelOverride || 'custom'})`,
+        kind: pref === 'anthropic' ? 'anthropic' : 'openai',
+        baseUrl: pref === 'anthropic' ? 'https://api.anthropic.com/v1/messages' : bUrl,
+        apiKey: options.customKey,
+        model: options.modelOverride || 'default',
+        modelExplicitlySet: Boolean(options.modelOverride),
+        supportsImages: true,
+        supportsPdf: false
+      });
+    }
+  } else if (options?.modelOverride) {
+    const existing = thirdPartyAll.find(p => p.id === pref);
+    if (existing) {
+      existing.model = options.modelOverride;
+      existing.modelExplicitlySet = true;
+    }
+  }
 
   const tryGemini = async () => {
     if (!ai) return null;
@@ -697,6 +739,11 @@ async function generateWithAllProviders(
       }
       return null;
     };
+
+    if (options?.modelOverride && (pref === 'gemini' || pref === 'auto')) {
+      const r = await attemptGeminiModel(options.modelOverride);
+      if (r) return r;
+    }
 
     for (const model of GEMINI_FALLBACK_MODELS) {
       const r = await attemptGeminiModel(model);
@@ -1310,7 +1357,18 @@ ${trimmedTable ? `\nDữ liệu bảng/văn bản đính kèm:\n\`\`\`\n${trimme
 
       const clientApiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : undefined;
       const clientThirdPartyKeys = req.body?.thirdPartyKeys && typeof req.body.thirdPartyKeys === 'object' ? req.body.thirdPartyKeys : undefined;
-      const result = await generateWithAllProviders(contents, config, preferredProvider, clientApiKey, clientThirdPartyKeys);
+      const modelOverride = typeof req.body?.modelOverride === 'string' ? req.body.modelOverride.trim() : undefined;
+      const customBase = typeof req.body?.customBase === 'string' ? req.body.customBase.trim() : undefined;
+      const customKey = typeof req.body?.customKey === 'string' ? req.body.customKey.trim() : undefined;
+
+      const result = await generateWithAllProviders(
+        contents,
+        config,
+        preferredProvider,
+        clientApiKey,
+        clientThirdPartyKeys,
+        { modelOverride, customBase, customKey }
+      );
 
       res.json({
         ok: true,
@@ -1395,6 +1453,96 @@ ${trimmedTable ? `\nDữ liệu bảng/văn bản đính kèm:\n\`\`\`\n${trimme
     }
 
     res.json({ ok: true, results });
+  });
+
+  // Proxy to discover / list available models without browser CORS issues
+  app.post('/api/ai/models', async (req, res) => {
+    try {
+      const providerId = String(req.body?.providerId || '').toLowerCase().trim();
+      const apiKey = String(req.body?.apiKey || '').trim();
+      const customBase = String(req.body?.baseUrl || '').trim();
+
+      if (providerId === 'gemini') {
+        const key = apiKey || process.env.GEMINI_API_KEY || '';
+        if (!key) return res.status(400).json({ ok: false, error: 'Thiếu Gemini API key' });
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(key)}`);
+        const j = (await resp.json().catch(() => ({}))) as {
+          models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+          error?: { message?: string };
+        };
+        if (!resp.ok) return res.status(resp.status).json({ ok: false, error: j.error?.message || 'Lỗi Gemini' });
+        const models = (j.models || [])
+          .filter((m) => /gemini/.test(m.name || '') && (m.supportedGenerationMethods || []).includes('generateContent'))
+          .map((m) => (m.name || '').replace('models/', ''))
+          .sort()
+          .reverse();
+        return res.json({ ok: true, models });
+      }
+
+      if (providerId === 'anthropic') {
+        const key = apiKey || process.env.ANTHROPIC_API_KEY || '';
+        if (!key) return res.status(400).json({ ok: false, error: 'Thiếu Anthropic API key' });
+        const resp = await fetch('https://api.anthropic.com/v1/models?limit=100', {
+          headers: {
+            'x-api-key': key,
+            'anthropic-version': '2023-06-01',
+          },
+        });
+        const j = (await resp.json().catch(() => ({}))) as {
+          data?: Array<{ id?: string }>;
+          error?: { message?: string };
+        };
+        if (!resp.ok) return res.status(resp.status).json({ ok: false, error: j.error?.message || 'Lỗi Anthropic' });
+        const models = (j.data || []).map((m) => m.id).filter(Boolean);
+        return res.json({ ok: true, models });
+      }
+
+      const defaultBases: Record<string, string> = {
+        deepseek: 'https://api.deepseek.com/v1',
+        groq: 'https://api.groq.com/openai/v1',
+        cerebras: 'https://api.cerebras.ai/v1',
+        openrouter: 'https://openrouter.ai/api/v1',
+        mistral: 'https://api.mistral.ai/v1',
+        openai: 'https://api.openai.com/v1',
+        nvidia: 'https://integrate.api.nvidia.com/v1',
+        xai: 'https://api.x.ai/v1',
+        together: 'https://api.together.xyz/v1',
+      };
+
+      const envKeys: Record<string, string | undefined> = {
+        deepseek: process.env.DEEPSEEK_API_KEY,
+        groq: process.env.GROQ_API_KEY,
+        cerebras: process.env.CEREBRAS_API_KEY,
+        openrouter: process.env.OPENROUTER_API_KEY,
+        mistral: process.env.MISTRAL_API_KEY,
+        openai: process.env.OPENAI_API_KEY,
+        nvidia: process.env.NVIDIA_API_KEY,
+        xai: process.env.XAI_API_KEY,
+        together: process.env.TOGETHER_API_KEY,
+      };
+
+      const key = apiKey || envKeys[providerId] || '';
+      if (!key) return res.status(400).json({ ok: false, error: `Thiếu API key cho ${providerId}` });
+
+      const base = (customBase || defaultBases[providerId] || '').replace(/\/$/, '');
+      if (!base) return res.status(400).json({ ok: false, error: 'Thiếu base URL' });
+
+      const resp = await fetch(base + '/models', {
+        headers: {
+          Authorization: `Bearer ${key}`,
+        },
+      });
+      const j = (await resp.json().catch(() => ({}))) as {
+        data?: Array<{ id?: string; name?: string }>;
+        models?: Array<{ id?: string; name?: string }>;
+        error?: { message?: string };
+      };
+      if (!resp.ok) return res.status(resp.status).json({ ok: false, error: j.error?.message || 'HTTP ' + resp.status });
+      const raw = (j.data || j.models || []).map((m) => m.id || m.name).filter(Boolean);
+      return res.json({ ok: true, models: raw });
+    } catch (err: unknown) {
+      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   if (isProd) {

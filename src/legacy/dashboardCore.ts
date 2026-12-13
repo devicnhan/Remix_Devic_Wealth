@@ -2830,7 +2830,27 @@ function prices_(tk){
 
     // ---- Nhiều AI + tự chuyển khi hết lượt (Gemini, OpenRouter, DeepSeek, Groq, Anthropic, ChatGPT...) ----
     const escHtml = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const AI_MODELS = {};
+    const AI_MODELS = {
+      gemini: ['gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'],
+      openrouter: [
+        'google/gemini-2.0-flash-exp:free',
+        'meta-llama/llama-3.3-70b-instruct:free',
+        'qwen/qwen-2.5-72b-instruct:free',
+        'mistralai/mistral-7b-instruct:free',
+        'deepseek/deepseek-chat',
+        'anthropic/claude-3.5-sonnet',
+        'openai/gpt-4o-mini'
+      ],
+      deepseek: ['deepseek-chat', 'deepseek-reasoner'],
+      groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it'],
+      cerebras: ['llama-3.3-70b', 'llama-3.1-8b'],
+      openai: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'o3-mini', 'gpt-3.5-turbo'],
+      anthropic: ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022', 'claude-3-opus-20240229'],
+      mistral: ['mistral-small-latest', 'mistral-medium-latest', 'mistral-large-latest', 'open-mistral-7b'],
+      nvidia: ['meta/llama-3.3-70b-instruct', 'nvidia/nemotron-4-340b-instruct', 'mistralai/mistral-large-2-instruct'],
+      xai: ['grok-3-mini-fast', 'grok-2-latest', 'grok-beta'],
+      together: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'mistralai/Mixtral-8x7B-Instruct-v0.1', 'deepseek-ai/DeepSeek-V3']
+    };
     const errText = e => (e instanceof TypeError) ? 'Không kết nối được (trình duyệt chặn CORS hoặc mất mạng)' : String(e && e.message ? e.message : e).slice(0, 160);
     const errMsg = x => x && typeof x === 'object' ? (x.message || JSON.stringify(x)) : (x || '');
 
@@ -2840,14 +2860,14 @@ function prices_(tk){
       { id: 'deepseek', name: 'DeepSeek', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
       { id: 'groq', name: 'Groq (free)', base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
       { id: 'cerebras', name: 'Cerebras (free)', base: 'https://api.cerebras.ai/v1', model: 'llama-3.3-70b' },
-      { id: 'openrouter', name: 'OpenRouter (free)', base: 'https://openrouter.ai/api/v1', model: '' },
+      { id: 'openrouter', name: 'OpenRouter (free)', base: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.0-flash-exp:free' },
       { id: 'mistral', name: 'Mistral (free)', base: 'https://api.mistral.ai/v1', model: 'mistral-small-latest' },
-      { id: 'nvidia', name: 'NVIDIA NIM (free)', base: 'https://integrate.api.nvidia.com/v1', model: '' },
+      { id: 'nvidia', name: 'NVIDIA NIM (free)', base: 'https://integrate.api.nvidia.com/v1', model: 'meta/llama-3.3-70b-instruct' },
       { id: 'xai', name: 'Grok (xAI)', base: 'https://api.x.ai/v1', model: 'grok-3-mini-fast' },
-      { id: 'together', name: 'Together AI', base: 'https://api.together.xyz/v1', model: '' },
-      { id: 'custom', name: 'Khác 1 (OpenAI-compatible)', base: '', model: '', custom: true },
-      { id: 'custom2', name: 'Khác 2 (OpenAI-compatible)', base: '', model: '', custom: true },
-      { id: 'custom3', name: 'Khác 3 (OpenAI-compatible)', base: '', model: '', custom: true }
+      { id: 'together', name: 'Together AI', base: 'https://api.together.xyz/v1', model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo' },
+      { id: 'custom', name: 'Khác 1 (OpenAI-compatible)', base: '', model: 'gpt-4o-mini', custom: true },
+      { id: 'custom2', name: 'Khác 2 (OpenAI-compatible)', base: '', model: 'gpt-4o-mini', custom: true },
+      { id: 'custom3', name: 'Khác 3 (OpenAI-compatible)', base: '', model: 'gpt-4o-mini', custom: true }
     ];
 
     function aiCfg(id) {
@@ -3002,7 +3022,9 @@ function prices_(tk){
             const sRes = await callServerAi({
               contents: chat.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })),
               systemInstruction: system,
-              preferredProvider: 'anthropic'
+              preferredProvider: 'anthropic',
+              modelOverride: model,
+              customKey: key
             }, 0);
             if (sRes && sRes.text) return { name: sRes.engine || meta.name, text: sRes.text, sources: [] };
           } catch {}
@@ -3039,7 +3061,10 @@ function prices_(tk){
           const sRes = await callServerAi({
             contents: chat.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })),
             systemInstruction: system,
-            preferredProvider: id
+            preferredProvider: id,
+            modelOverride: model,
+            customBase: baseUrl,
+            customKey: key
           }, 0);
           if (sRes && sRes.text) return { name: sRes.engine || (meta ? meta.name : id), text: sRes.text, sources: [] };
         } catch {}
@@ -3105,41 +3130,102 @@ function prices_(tk){
     async function listModels(id) {
       const c = aiCfg(id), meta = AI_OTHERS.find(x => x.id === id);
       if (!c.key) throw new Error('Chưa có key');
-      if (id === 'anthropic') {
-        const r = await fetch('https://api.anthropic.com/v1/models?limit=100', {
-          headers: {
-            'x-api-key': c.key,
-            'anthropic-version': '2023-06-01',
-            'anthropic-dangerous-direct-browser-access': 'true'
-          }
+
+      // 1. Try server proxy first to bypass browser CORS restrictions
+      try {
+        const sResp = await fetch('/api/ai/models', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            providerId: id,
+            apiKey: c.key,
+            baseUrl: c.base || (meta && meta.base)
+          })
         });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + errMsg(j.error));
-        return (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean);
+        if (sResp.ok) {
+          const data = await sResp.json().catch(() => ({}));
+          if (Array.isArray(data.models) && data.models.length) {
+            return data.models;
+          }
+        }
+      } catch {}
+
+      // 2. Direct browser fetch if on static export without backend
+      try {
+        if (id === 'anthropic') {
+          const r = await fetch('https://api.anthropic.com/v1/models?limit=100', {
+            headers: {
+              'x-api-key': c.key,
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true'
+            }
+          });
+          const j = await r.json().catch(() => ({}));
+          if (r.ok) {
+            const list = (j.data || []).map(m => m.id).filter(Boolean);
+            if (list.length) return list;
+          }
+        } else {
+          const base = (c.base || (meta && meta.base) || '').replace(/\/$/, '');
+          if (base) {
+            const r = await fetch(base + '/models', {
+              headers: { Authorization: 'Bearer ' + c.key }
+            });
+            const j = await r.json().catch(() => ({}));
+            if (r.ok) {
+              const list = (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean);
+              if (list.length) return list;
+            }
+          }
+        }
+      } catch (fetchErr) {
+        // Browser CORS prevented direct GET /models
       }
-      const base = (c.base || (meta && meta.base) || '').replace(/\/$/, '');
-      if (!base) throw new Error('Chưa có base URL');
-      const r = await fetch(base + '/models', {
-        headers: { Authorization: 'Bearer ' + c.key }
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + errMsg(j.error));
-      return (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean);
+
+      // 3. Fallback to predefined models for this provider
+      if (AI_MODELS[id] && AI_MODELS[id].length) {
+        return AI_MODELS[id];
+      }
+      return [(c.model || (meta && meta.model) || '')].filter(Boolean);
     }
 
     async function geminiModelIds() {
       const key = (appData.ai && appData.ai.key) || '';
-      if (!key) throw new Error('Chưa có Gemini API key');
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(key));
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + errMsg(j.error));
-      return (j.models || []).filter(m => /gemini/.test(m.name) && (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', '')).sort().reverse();
+      try {
+        const sResp = await fetch('/api/ai/models', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ providerId: 'gemini', apiKey: key })
+        });
+        if (sResp.ok) {
+          const data = await sResp.json().catch(() => ({}));
+          if (Array.isArray(data.models) && data.models.length) return data.models;
+        }
+      } catch {}
+
+      if (key) {
+        try {
+          const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + encodeURIComponent(key));
+          const j = await r.json().catch(() => ({}));
+          if (r.ok && Array.isArray(j.models)) {
+            return j.models
+              .filter(m => /gemini/.test(m.name || '') && (m.supportedGenerationMethods || []).includes('generateContent'))
+              .map(m => (m.name || '').replace('models/', ''))
+              .sort()
+              .reverse();
+          }
+        } catch {}
+      }
+      return AI_MODELS.gemini || ['gemini-2.5-flash', 'gemini-3.5-flash-lite'];
     }
 
     function pickCandidates(id, ids) {
       const bad = /embed|whisper|tts|guard|moderation|image|rerank|audio|dall|transcribe|safety|reward|ocr|vision-preview/i;
-      let l = ids.filter(m => !bad.test(m));
-      if (id === 'openrouter') l = l.filter(m => /:free$/.test(m));
+      let l = (ids || []).filter(m => !bad.test(m));
+      if (id === 'openrouter') {
+        const free = l.filter(m => /:free$/.test(m));
+        if (free.length) l = free;
+      }
       const pref = m => /llama-3|gpt-oss|qwen|mistral|gemma|deepseek|claude|grok|nemotron/i.test(m) ? 1 : 0;
       return l.sort((a, b) => pref(b) - pref(a)).slice(0, 5);
     }
@@ -3157,52 +3243,62 @@ function prices_(tk){
       if (!c.key) return set('Chưa nhập API key', false);
       if (meta && meta.custom && !c.base) return set('Chưa nhập Base URL', false);
       set('Đang test...');
-      let ids = [], keyOk = false, listErr = null;
+
+      let ids = [];
       try {
-        try {
-          ids = id === 'gemini' ? await geminiModelIds() : await listModels(id);
-          keyOk = true;
-        } catch (e) {
-          if (id === 'gemini' || /HTTP (401|403)/.test(e.message)) throw e;
-          listErr = e;
-        }
-        AI_MODELS[id] = ids;
-        const dl = $(id === 'gemini' ? 'ai-model-list' : 'ai-ml-' + id);
-        if (dl && ids.length) dl.innerHTML = ids.map(m => `<option value="${m}">`).join('');
-        const model = id === 'gemini' ? (appData.ai.model || 'gemini-2.5-flash') : (c.model || (meta && meta.model));
-        const cands = id === 'gemini'
-          ? ids.filter(m => /flash/.test(m) && !/image|tts|live|embed|audio|thinking/.test(m)).slice(0, 4)
-          : pickCandidates(id, ids);
-        const tries = [...new Set([model, ...cands].filter(Boolean))];
-        if (!tries.length) return set(keyOk ? `Key hợp lệ (${ids.length} model) nhưng chưa chọn được model — bấm vào ô Model để chọn` : '✗ Không lấy được danh sách model: ' + (listErr ? errText(listErr) : 'trống') + ' — thử nhập model thủ công', keyOk ? true : false);
-        let last = '';
-        for (const m of tries) {
-          try {
-            const t0 = Date.now();
-            const r = await callProvider(id, 'Trả lời cực ngắn.', [{ role: 'user', text: 'Trả lời đúng 1 từ: OK' }], 0, m);
-            if (!r.text) throw new Error('phản hồi rỗng');
-            if (m !== model) {
-              if (id === 'gemini') {
-                appData.ai.model = m;
-                if ($('ai-model')) $('ai-model').value = m;
-              } else {
-                aiCfg(id).model = m;
-                const inp = document.querySelector(`[data-ai="${id}.model"]`);
-                if (inp) inp.value = m;
-              }
-              saveData(true);
-            }
-            return set(`✓ Dùng được • model ${m} • ${Date.now() - t0}ms`, true);
-          } catch (e) {
-            last = m + ': ' + errText(e);
-            if (/HTTP (401|403)/.test(e.message)) break;
-          }
-        }
-        if (id === 'gemini') appData.ai.model = model;
-        set((/429/.test(last) ? (keyOk ? '✗ Key đúng nhưng hết lượt/credit (429) — ' : '✗ ') : '✗ ') + last, false);
+        ids = id === 'gemini' ? await geminiModelIds() : await listModels(id);
       } catch (e) {
-        set('✗ ' + (/HTTP (401|403)/.test(e.message) ? 'Key sai hoặc không có quyền — ' : '') + errText(e), false);
+        ids = AI_MODELS[id] || [];
       }
+      if (!ids.length && AI_MODELS[id]) {
+        ids = AI_MODELS[id];
+      }
+      AI_MODELS[id] = ids;
+
+      const dl = $(id === 'gemini' ? 'ai-model-list' : 'ai-ml-' + id);
+      if (dl && ids.length) {
+        dl.innerHTML = ids.map(m => `<option value="${escHtml(m)}">`).join('');
+      }
+
+      const model = id === 'gemini'
+        ? (appData.ai.model || 'gemini-2.5-flash')
+        : (c.model || (meta && meta.model) || (ids[0] || ''));
+
+      const cands = id === 'gemini'
+        ? ids.filter(m => /flash/.test(m) && !/image|tts|live|embed|audio|thinking/.test(m)).slice(0, 4)
+        : pickCandidates(id, ids);
+
+      const tries = [...new Set([model, ...cands, (meta && meta.model), ...(AI_MODELS[id] || [])].filter(Boolean))].slice(0, 4);
+
+      if (!tries.length) {
+        return set('Chưa có tên model — hãy nhập model thủ công', false);
+      }
+
+      let last = '';
+      for (const m of tries) {
+        try {
+          const t0 = Date.now();
+          const r = await callProvider(id, 'Trả lời cực ngắn.', [{ role: 'user', text: 'Trả lời đúng 1 từ: OK' }], 0, m);
+          if (!r.text) throw new Error('phản hồi rỗng');
+          if (m !== model) {
+            if (id === 'gemini') {
+              appData.ai.model = m;
+              if ($('ai-model')) $('ai-model').value = m;
+            } else {
+              aiCfg(id).model = m;
+              const inp = document.querySelector(`[data-ai="${id}.model"]`);
+              if (inp) inp.value = m;
+            }
+            saveData(true);
+          }
+          return set(`✓ Dùng được • model ${m} • ${Date.now() - t0}ms`, true);
+        } catch (e) {
+          last = m + ': ' + errText(e);
+          if (/HTTP (401|403)/.test(e.message)) break;
+        }
+      }
+      if (id === 'gemini') appData.ai.model = model;
+      set((/429/.test(last) ? '✗ Key đúng nhưng hết lượt/credit (429) — ' : '✗ ') + last, false);
     };
 
     window.testAllProviders = async function () {
