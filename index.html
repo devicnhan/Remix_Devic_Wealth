@@ -962,6 +962,23 @@
               </div>
             </div>
 
+            <details class="text-xs p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+              <summary class="cursor-pointer font-semibold text-emerald-600 dark:text-emerald-400">
+                Cấu hình API Key bên thứ 3 (OpenRouter, DeepSeek, OpenAI, Groq, Anthropic...)
+              </summary>
+              <div class="mt-3 space-y-2.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label class="block font-semibold">OpenRouter API Key<input type="password" id="tp-openrouter" onchange="saveAiThirdPartyKeys()" placeholder="sk-or-v1-..." class="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-normal" /></label>
+                  <label class="block font-semibold">DeepSeek API Key<input type="password" id="tp-deepseek" onchange="saveAiThirdPartyKeys()" placeholder="sk-..." class="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-normal" /></label>
+                  <label class="block font-semibold">OpenAI API Key<input type="password" id="tp-openai" onchange="saveAiThirdPartyKeys()" placeholder="sk-..." class="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-normal" /></label>
+                  <label class="block font-semibold">Groq API Key<input type="password" id="tp-groq" onchange="saveAiThirdPartyKeys()" placeholder="gsk_..." class="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-normal" /></label>
+                  <label class="block font-semibold">Anthropic (Claude) API Key<input type="password" id="tp-anthropic" onchange="saveAiThirdPartyKeys()" placeholder="sk-ant-..." class="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-normal" /></label>
+                  <label class="block font-semibold">Cerebras API Key<input type="password" id="tp-cerebras" onchange="saveAiThirdPartyKeys()" placeholder="csk-..." class="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-normal" /></label>
+                </div>
+                <button type="button" onclick="saveAiThirdPartyKeys()" class="px-3 py-1.5 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">Lưu các API Key bên thứ 3</button>
+              </div>
+            </details>
+
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <label class="flex items-center gap-2 font-semibold">
                 <span>Ưu tiên dùng trước:</span>

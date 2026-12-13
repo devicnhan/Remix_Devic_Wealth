@@ -2099,7 +2099,8 @@ ${stockLines}
       let delay = 1000;
       const preferredProvider = payload?.preferredProvider || (appData.ai && appData.ai.primary) || 'auto';
       const apiKey = (appData.ai && appData.ai.key) || '';
-      const bodyPayload = { ...payload, preferredProvider, apiKey };
+      const thirdPartyKeys = appData.ai && appData.ai.thirdPartyKeys || {};
+      const bodyPayload = { ...payload, preferredProvider, apiKey, thirdPartyKeys };
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
           const response = await fetch('/api/ai/generate', {
@@ -2862,10 +2863,33 @@ function prices_(tk){
       if (btn) btn.disabled = false;
     };
 
+    window.saveAiThirdPartyKeys = function () {
+      appData.ai = appData.ai || {};
+      appData.ai.thirdPartyKeys = {
+        openrouter: document.getElementById('tp-openrouter')?.value.trim() || '',
+        deepseek: document.getElementById('tp-deepseek')?.value.trim() || '',
+        openai: document.getElementById('tp-openai')?.value.trim() || '',
+        groq: document.getElementById('tp-groq')?.value.trim() || '',
+        anthropic: document.getElementById('tp-anthropic')?.value.trim() || '',
+        cerebras: document.getElementById('tp-cerebras')?.value.trim() || '',
+      };
+      saveData(true);
+      showToast('Đã lưu các API Key bên thứ 3 vào thiết bị!');
+    };
+
     function initExtras() {
       if ($('ai-key')) $('ai-key').value = appData.ai.key || '';
       if ($('ai-model')) $('ai-model').value = appData.ai.model || '';
       if ($('ai-primary')) $('ai-primary').value = (appData.ai && appData.ai.primary) || 'auto';
+      if (appData.ai && appData.ai.thirdPartyKeys) {
+        const tp = appData.ai.thirdPartyKeys;
+        if (document.getElementById('tp-openrouter')) document.getElementById('tp-openrouter').value = tp.openrouter || '';
+        if (document.getElementById('tp-deepseek')) document.getElementById('tp-deepseek').value = tp.deepseek || '';
+        if (document.getElementById('tp-openai')) document.getElementById('tp-openai').value = tp.openai || '';
+        if (document.getElementById('tp-groq')) document.getElementById('tp-groq').value = tp.groq || '';
+        if (document.getElementById('tp-anthropic')) document.getElementById('tp-anthropic').value = tp.anthropic || '';
+        if (document.getElementById('tp-cerebras')) document.getElementById('tp-cerebras').value = tp.cerebras || '';
+      }
       if ($('sync-url')) $('sync-url').value = appData.sync.url || '';
       if ($('sync-token')) $('sync-token').value = appData.sync.token || '';
       if ($('sync-auto')) $('sync-auto').checked = appData.sync.auto !== false;

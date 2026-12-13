@@ -44,9 +44,10 @@ function getProviderDisplayName(id: string): string {
   return names[id] || id;
 }
 
-function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
+function getConfiguredThirdPartyProviders(clientKeys?: Record<string, string>): ThirdPartyProvider[] {
   const providers: ThirdPartyProvider[] = [];
   const env = process.env;
+  const ck = clientKeys || {};
 
   const customUrl = (env.CUSTOM_AI_BASE_URL || '').trim();
   const customKey = (env.CUSTOM_AI_API_KEY || '').trim();
@@ -68,7 +69,8 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
     });
   }
 
-  if ((env.OPENROUTER_API_KEY || '').trim()) {
+  const openrouterKey = (ck.openrouter || env.OPENROUTER_API_KEY || '').trim();
+  if (openrouterKey) {
     const explicit = Boolean((env.OPENROUTER_MODEL || '').trim());
     const model = (env.OPENROUTER_MODEL || 'openrouter/free').trim();
     providers.push({
@@ -76,7 +78,7 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
       label: `OpenRouter (${model})`,
       kind: 'openai',
       baseUrl: 'https://openrouter.ai/api/v1/chat/completions',
-      apiKey: env.OPENROUTER_API_KEY!.trim(),
+      apiKey: openrouterKey,
       model,
       modelExplicitlySet: explicit,
       supportsImages: true,
@@ -84,7 +86,8 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
     });
   }
 
-  if ((env.DEEPSEEK_API_KEY || '').trim()) {
+  const deepseekKey = (ck.deepseek || env.DEEPSEEK_API_KEY || '').trim();
+  if (deepseekKey) {
     const explicit = Boolean((env.DEEPSEEK_MODEL || '').trim());
     const model = (env.DEEPSEEK_MODEL || 'deepseek-chat').trim();
     providers.push({
@@ -92,7 +95,7 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
       label: `DeepSeek (${model})`,
       kind: 'openai',
       baseUrl: 'https://api.deepseek.com/v1/chat/completions',
-      apiKey: env.DEEPSEEK_API_KEY!.trim(),
+      apiKey: deepseekKey,
       model,
       modelExplicitlySet: explicit,
       supportsImages: false,
@@ -100,7 +103,8 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
     });
   }
 
-  if ((env.OPENAI_API_KEY || '').trim()) {
+  const openaiKey = (ck.openai || env.OPENAI_API_KEY || '').trim();
+  if (openaiKey) {
     const explicit = Boolean((env.OPENAI_MODEL || '').trim());
     const model = (env.OPENAI_MODEL || 'gpt-4o-mini').trim();
     providers.push({
@@ -108,7 +112,7 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
       label: `OpenAI (${model})`,
       kind: 'openai',
       baseUrl: 'https://api.openai.com/v1/chat/completions',
-      apiKey: env.OPENAI_API_KEY!.trim(),
+      apiKey: openaiKey,
       model,
       modelExplicitlySet: explicit,
       supportsImages: true,
@@ -116,7 +120,8 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
     });
   }
 
-  if ((env.GROQ_API_KEY || '').trim()) {
+  const groqKey = (ck.groq || env.GROQ_API_KEY || '').trim();
+  if (groqKey) {
     const explicit = Boolean((env.GROQ_MODEL || '').trim());
     const model = (env.GROQ_MODEL || 'llama-3.3-70b-versatile').trim();
     providers.push({
@@ -124,7 +129,7 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
       label: `Groq (${model})`,
       kind: 'openai',
       baseUrl: 'https://api.groq.com/openai/v1/chat/completions',
-      apiKey: env.GROQ_API_KEY!.trim(),
+      apiKey: groqKey,
       model,
       modelExplicitlySet: explicit,
       supportsImages: false,
@@ -132,7 +137,8 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
     });
   }
 
-  if ((env.ANTHROPIC_API_KEY || '').trim()) {
+  const anthropicKey = (ck.anthropic || env.ANTHROPIC_API_KEY || '').trim();
+  if (anthropicKey) {
     const explicit = Boolean((env.ANTHROPIC_MODEL || '').trim());
     const model = (env.ANTHROPIC_MODEL || 'claude-sonnet-4-5').trim();
     providers.push({
@@ -140,7 +146,7 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
       label: `Anthropic (${model})`,
       kind: 'anthropic',
       baseUrl: 'https://api.anthropic.com/v1/messages',
-      apiKey: env.ANTHROPIC_API_KEY!.trim(),
+      apiKey: anthropicKey,
       model,
       modelExplicitlySet: explicit,
       supportsImages: true,
@@ -148,7 +154,8 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
     });
   }
 
-  if ((env.CEREBRAS_API_KEY || '').trim()) {
+  const cerebrasKey = (ck.cerebras || env.CEREBRAS_API_KEY || '').trim();
+  if (cerebrasKey) {
     const explicit = Boolean((env.CEREBRAS_MODEL || '').trim());
     const model = (env.CEREBRAS_MODEL || 'llama-3.3-70b').trim();
     providers.push({
@@ -156,7 +163,7 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
       label: `Cerebras (${model})`,
       kind: 'openai',
       baseUrl: 'https://api.cerebras.ai/v1/chat/completions',
-      apiKey: env.CEREBRAS_API_KEY!.trim(),
+      apiKey: cerebrasKey,
       model,
       modelExplicitlySet: explicit,
       supportsImages: false,
@@ -164,7 +171,8 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
     });
   }
 
-  if ((env.MISTRAL_API_KEY || '').trim()) {
+  const mistralKey = (ck.mistral || env.MISTRAL_API_KEY || '').trim();
+  if (mistralKey) {
     const explicit = Boolean((env.MISTRAL_MODEL || '').trim());
     const model = (env.MISTRAL_MODEL || 'mistral-small-latest').trim();
     providers.push({
@@ -172,7 +180,7 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
       label: `Mistral (${model})`,
       kind: 'openai',
       baseUrl: 'https://api.mistral.ai/v1/chat/completions',
-      apiKey: env.MISTRAL_API_KEY!.trim(),
+      apiKey: mistralKey,
       model,
       modelExplicitlySet: explicit,
       supportsImages: false,
@@ -180,7 +188,8 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
     });
   }
 
-  if ((env.XAI_API_KEY || '').trim()) {
+  const xaiKey = (ck.xai || env.XAI_API_KEY || '').trim();
+  if (xaiKey) {
     const explicit = Boolean((env.XAI_MODEL || '').trim());
     const model = (env.XAI_MODEL || 'grok-3-mini-fast').trim();
     providers.push({
@@ -188,7 +197,7 @@ function getConfiguredThirdPartyProviders(): ThirdPartyProvider[] {
       label: `xAI (${model})`,
       kind: 'openai',
       baseUrl: 'https://api.x.ai/v1/chat/completions',
-      apiKey: env.XAI_API_KEY!.trim(),
+      apiKey: xaiKey,
       model,
       modelExplicitlySet: explicit,
       supportsImages: false,
@@ -629,14 +638,15 @@ async function generateWithAllProviders(
   contents: unknown,
   config: Record<string, unknown>,
   preferredProvider?: string,
-  clientApiKey?: string
+  clientApiKey?: string,
+  clientThirdPartyKeys?: Record<string, string>
 ): Promise<{
   text: string;
   engine: string;
   sources: Array<{ uri: string; title: string }>;
 }> {
   const ai = getGeminiClientOrNull(clientApiKey);
-  const thirdPartyAll = getConfiguredThirdPartyProviders();
+  const thirdPartyAll = getConfiguredThirdPartyProviders(clientThirdPartyKeys);
   let lastErr: unknown = new Error('Chưa cấu hình API AI nào trên máy chủ.');
 
   const pref = (preferredProvider || 'auto').trim().toLowerCase();
@@ -1299,7 +1309,8 @@ ${trimmedTable ? `\nDữ liệu bảng/văn bản đính kèm:\n\`\`\`\n${trimme
       }
 
       const clientApiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : undefined;
-      const result = await generateWithAllProviders(contents, config, preferredProvider, clientApiKey);
+      const clientThirdPartyKeys = req.body?.thirdPartyKeys && typeof req.body.thirdPartyKeys === 'object' ? req.body.thirdPartyKeys : undefined;
+      const result = await generateWithAllProviders(contents, config, preferredProvider, clientApiKey, clientThirdPartyKeys);
 
       res.json({
         ok: true,
@@ -1313,10 +1324,12 @@ ${trimmedTable ? `\nDữ liệu bảng/văn bản đính kèm:\n\`\`\`\n${trimme
   });
 
   // Test all server-configured AI providers (Gemini + 3rd-party Secrets) without exposing keys
-  app.post('/api/ai/test', async (_req, res) => {
+  app.post('/api/ai/test', async (req, res) => {
     const results: Array<{ id: string; label: string; ok: boolean; latencyMs: number; detail: string }> = [];
-    const ai = getGeminiClientOrNull();
-    if (ai) {
+    const clientApiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : undefined;
+    const clientThirdPartyKeys = req.body?.thirdPartyKeys && typeof req.body.thirdPartyKeys === 'object' ? req.body.thirdPartyKeys : undefined;
+    const ai = getGeminiClientOrNull(clientApiKey);
+    if (ai && !clientApiKey) {
       const t0 = Date.now();
       let gemOk = false;
       let gemDetail = '';
@@ -1352,7 +1365,7 @@ ${trimmedTable ? `\nDữ liệu bảng/văn bản đính kèm:\n\`\`\`\n${trimme
       });
     }
 
-    const thirdParty = getConfiguredThirdPartyProviders();
+    const thirdParty = getConfiguredThirdPartyProviders(clientThirdPartyKeys);
     for (const p of thirdParty) {
       const t0 = Date.now();
       try {
