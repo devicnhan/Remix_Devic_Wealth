@@ -1,0 +1,8 @@
+{
+  "name": "Remix DEVIC Wealth",
+  "description": "Dashboard quản lý tài sản 4 tầng, danh mục cổ phiếu, sổ cổ tức, đồng bộ Google Sheets và cố vấn AI hoạt động offline-first trên iPhone, macOS và Windows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,87 @@
+body {
+  font-family: 'Inter', sans-serif;
+}
+
+.num {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.4);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.6);
+}
+
+.pyramid-layer {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pyramid-layer:hover {
+  transform: translateY(-2px);
+}
+
+/* PWA Safe-Area & Cross-Platform Responsive Polish (iPhone, macOS, Windows) */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+
+html,
+body {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+header.sticky {
+  padding-top: var(--sat);
+}
+
+main {
+  padding-bottom: calc(6rem + var(--sab));
+}
+
+#floating-ai-widget {
+  bottom: calc(1rem + var(--sab));
+  right: calc(1rem + var(--sar));
+}
+
+#toast-container {
+  bottom: calc(5rem + var(--sab));
+}
+
+.sync-bar-strip {
+  padding-left: max(1rem, var(--sal));
+  padding-right: max(1rem, var(--sar));
+}
+
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .tab-btn {
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+  }
+}

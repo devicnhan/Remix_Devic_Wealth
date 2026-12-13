@@ -1,0 +1,1225 @@
+<!doctype html>
+<html lang="vi" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>DEVIC Wealth — Tháp Tài Sản &amp; Danh Mục Đầu Tư</title>
+  <meta name="description" content="Dashboard quản lý tài sản 4 tầng, danh mục cổ phiếu, sổ cổ tức, đồng bộ Google Sheets và cố vấn AI hoạt động offline-first trên iPhone, macOS và Windows." />
+  <meta property="og:title" content="DEVIC Wealth — Tháp Tài Sản &amp; Danh Mục Đầu Tư" />
+  <meta property="og:description" content="Dashboard quản lý tài sản 4 tầng, danh mục cổ phiếu, sổ cổ tức, đồng bộ Google Sheets và cố vấn AI hoạt động offline-first." />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="DEVIC Wealth" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./assets/icons/favicon.png" />
+  <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
+  <link rel="apple-touch-startup-image" href="./assets/icons/splash-iphone-1170x2532.png" />
+
+  <!-- Google Fonts: Inter & JetBrains Mono (optional progressive enhancement, cached by SW) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./assets/css/dashboard.css" />
+  <script src="./assets/vendor/chart.umd.min.js"></script>
+  <script src="./assets/vendor/lucide.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-20 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
+          <i data-lucide="layers" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-extrabold text-base sm:text-lg tracking-tight text-slate-900 dark:text-white">DEVIC Wealth</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+              2025 – 2026
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Tháp Tài Sản • Danh Mục CK • Cổ Tức • Cố Vấn AI</p>
+        </div>
+      </div>
+
+      <!-- Quick Net Worth Badge & Theme Toggle -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="hidden xl:flex flex-col items-end">
+          <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Tổng tài sản ròng (<span id="header-month-label">T6–T11/2026</span>)</span>
+          <span id="header-networth" class="num font-bold text-base text-emerald-600 dark:text-emerald-400">0 ₫</span>
+        </div>
+
+        <!-- Auto Price Quick Trigger & Status Pill -->
+        <button id="header-auto-price-btn" onclick="fetchAutoStockPrices(false)" title="Cập nhật giá cổ phiếu tự động" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-emerald-200 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 transition">
+          <i id="header-price-spin-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Cập nhật giá</span>
+          <span id="header-price-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+        </button>
+
+        <button id="pwa-install-btn" type="button" title="Cài ứng dụng lên màn hình chính" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+          <span id="pwa-install-label">Cài App</span>
+        </button>
+
+        <button onclick="toggleTheme()" title="Chuyển giao diện Sáng / Tối" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+          <i id="theme-icon" data-lucide="moon" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-x-auto">
+      <nav class="flex space-x-1 sm:space-x-2 py-2" aria-label="Tabs">
+        <button onclick="switchTab('pyramid')" data-tab="pyramid" class="tab-btn active flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-emerald-600 text-white shadow-sm">
+          <i data-lucide="triangle" class="w-4 h-4"></i>
+          <span>Tháp Tài Sản & Tổng Quan</span>
+        </button>
+        <button onclick="switchTab('stocks')" data-tab="stocks" class="tab-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="bar-chart-2" class="w-4 h-4"></i>
+          <span>Danh Mục Cổ Phiếu</span>
+        </button>
+        <button onclick="switchTab('other-assets')" data-tab="other-assets" class="tab-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="coins" class="w-4 h-4"></i>
+          <span>Cổ Tức & Dòng Tiền</span>
+        </button>
+        <button onclick="switchTab('advisor')" data-tab="advisor" class="tab-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Cố Vấn AI & Báo Cáo</span>
+        </button>
+        <button onclick="switchTab('data')" data-tab="data" class="tab-btn flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="database" class="w-4 h-4"></i>
+          <span>Dữ Liệu & Sao Lưu</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Compact Offline-First Sync Status & Quick Backup Bar -->
+    <div id="pwa-sync-bar" class="sync-bar-strip border-t border-slate-200/70 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/95">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="pwa-sync-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+          <span id="pwa-sync-label" class="font-semibold text-slate-700 dark:text-slate-200 truncate">Online • Lưu offline IndexedDB</span>
+          <span id="pwa-offline-ready-pill" class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">Offline sẵn sàng</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="pwa-sync-now-btn" type="button" onclick="syncNowSmart()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">
+            <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+            <span>Đồng bộ ngay</span>
+          </button>
+          <button type="button" onclick="exportBackupJSON()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+            <i data-lucide="download" class="w-3 h-3"></i>
+            <span>Sao lưu dữ liệu</span>
+          </button>
+          <button type="button" onclick="triggerImportBackupJSON()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+            <i data-lucide="upload" class="w-3 h-3"></i>
+            <span>Khôi phục dữ liệu</span>
+          </button>
+          <input id="pwa-import-json-input" type="file" accept=".json,application/json" class="hidden" onchange="handleImportBackupFile(this)" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Safe App Update Banner -->
+    <div id="pwa-update-banner" class="hidden border-t border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/90">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="font-semibold text-emerald-900 dark:text-emerald-200">Có phiên bản ứng dụng mới — dữ liệu đầu tư trên máy vẫn được giữ nguyên.</span>
+        <div class="flex items-center gap-2">
+          <button id="pwa-dismiss-update-btn" type="button" class="px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 font-semibold">Để sau</button>
+          <button id="pwa-apply-update-btn" type="button" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Cập nhật ngay</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 pb-24">
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: THÁP TÀI SẢN & TỔNG QUAN (ASSET PYRAMID & NET WORTH OVERVIEW)  -->
+    <!-- ===================================================================== -->
+    <section id="tab-pyramid" class="tab-panel space-y-6">
+
+      <!-- Period Selector & Quick Action Bar -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Kỳ theo dõi tài sản</span>
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white mt-0.5">Cấu Trúc Tháp Tài Sản 4 Tầng</h2>
+          <p id="period-note-banner" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Ghi chú kỳ: Bán 1 SJC 162tr, tháo chạy thị trường vàng, vào tiết kiệm 6 tháng 200tr, và crypto.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label for="month-selector" class="text-xs font-semibold text-slate-500 dark:text-slate-400">Chọn mốc thời gian:</label>
+          <select id="month-selector" onchange="onMonthChange(this.value)" class="px-3.5 py-2 rounded-xl text-sm font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </select>
+          <button onclick="openEditSnapshotModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+            <i data-lucide="edit-3" class="w-4 h-4"></i>
+            <span>Cập nhật số dư kỳ này</span>
+          </button>
+          <button onclick="addMonth()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 transition">
+            <i data-lucide="plus" class="w-4 h-4"></i><span>Thêm tháng</span>
+          </button>
+          <button onclick="deleteMonth()" title="Xóa tháng đang chọn" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-600 transition">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+
+        </div>
+      </div>
+
+      <!-- 4 Top KPI Summary Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tổng Tài Sản Ròng</span>
+            <span class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+              <i data-lucide="wallet" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <div id="kpi-total-networth" class="num text-2xl font-extrabold text-slate-900 dark:text-white mt-3">0 ₫</div>
+          <div id="kpi-networth-growth" class="text-xs font-medium text-emerald-600 dark:text-emerald-400 mt-1.5 flex items-center gap-1">
+            <span>So với T10/2025: +12.7%</span>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tầng 1: Bảo Vệ Phòng Thủ</span>
+            <span class="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <div id="kpi-tier1-val" class="num text-2xl font-extrabold text-slate-900 dark:text-white mt-3">0 ₫</div>
+          <div id="kpi-tier1-pct" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Chiếm 0% tổng tài sản (Chuẩn: 30–40%)</div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tầng 2 & 3: Thu Nhập + Tăng Trưởng</span>
+            <span class="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+              <i data-lucide="trending-up" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <div id="kpi-tier23-val" class="num text-2xl font-extrabold text-slate-900 dark:text-white mt-3">0 ₫</div>
+          <div id="kpi-tier23-pct" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Chiếm 0% tổng tài sản (Chuẩn: 50–60%)</div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tầng 4: Tài Sản Rủi Ro</span>
+            <span class="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
+              <i data-lucide="flame" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <div id="kpi-tier4-val" class="num text-2xl font-extrabold text-slate-900 dark:text-white mt-3">0 ₫</div>
+          <div id="kpi-tier4-pct" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Chiếm 0% tổng tài sản (Ngưỡng an toàn &lt;10%)</div>
+        </div>
+      </div>
+
+      <!-- Visual 4-Tier Pyramid + Detailed Layer Breakdown -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <h3 class="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Mô Hình Tháp Tài Sản Trực Quan</h3>
+              <span class="text-xs text-slate-400">Tỷ trọng thực tế vs Chuẩn</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-6">Nền móng càng vững (Tiền mặt, Tiết kiệm, Bảo hiểm), danh mục càng chịu được biến động.</p>
+          </div>
+
+          <div id="visual-pyramid-container" class="flex flex-col items-center justify-center gap-2.5 my-auto py-2"></div>
+
+          <div class="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Đỉnh: Rủi ro cao</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Thân trên: Tăng trưởng</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Thân dưới: Tạo thu nhập</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span> Đáy: Phòng thủ</span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-6 bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Chi Tiết Từng Khoản Mục Tài Sản</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Phân loại theo chuẩn quản lý gia sản cá nhân</p>
+            </div>
+            <span id="status-budget-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+              Cân đối tốt
+            </span>
+          </div>
+
+          <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider">
+                  <th class="py-2.5 px-2 font-semibold">Tầng / Tài sản</th>
+                  <th class="py-2.5 px-2 font-semibold text-right">Giá trị (VNĐ)</th>
+                  <th class="py-2.5 px-2 font-semibold text-right">Tỷ trọng</th>
+                </tr>
+              </thead>
+              <tbody id="asset-breakdown-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Historical Net Worth & Asset Shift Chart -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Biểu Đồ Dịch Chuyển Tài Sản (T10/2025 – T11/2026)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Theo dõi bước ngoặt chốt lời vàng (T3–T6/2026) để cơ cấu sang Tiết kiệm 200tr, Cổ phiếu & Crypto</p>
+          </div>
+        </div>
+        <div class="h-72 sm:h-80 w-full">
+          <canvas id="networth-trend-chart"></canvas>
+        </div>
+      </div>
+      <!-- Báo cáo chuyển dịch tài sản theo tháng -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div>
+          <h3 class="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Báo Cáo Chuyển Dịch Tài Sản Theo Tháng</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Từng loại tài sản chồng lên nhau theo thời gian. Bấm "Thêm tháng" hoặc "Cập nhật số dư" để biểu đồ chạy tiếp.</p>
+        </div>
+        <div class="h-72 sm:h-80 w-full"><canvas id="shift-chart"></canvas></div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider">
+                <th class="py-2.5 px-2 font-semibold">Kỳ</th>
+                <th class="py-2.5 px-2 font-semibold text-right">Tổng tài sản</th>
+                <th class="py-2.5 px-2 font-semibold text-right">Thay đổi</th>
+                <th class="py-2.5 px-2 font-semibold text-right">%</th>
+                <th class="py-2.5 px-2 font-semibold">Dịch chuyển lớn nhất so với kỳ trước</th>
+              </tr>
+            </thead>
+            <tbody id="shift-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: DANH MỤC CỔ PHIẾU & NHẬT KÝ GIAO DỊCH (STOCK PORTFOLIO)        -->
+    <!-- ===================================================================== -->
+    <section id="tab-stocks" class="tab-panel hidden space-y-6">
+
+      <!-- Stock Performance KPIs -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Giá Trị Vốn Cổ Phiếu Đang Giữ</span>
+          <div id="kpi-stock-cost" class="num text-2xl font-extrabold text-slate-900 dark:text-white mt-2">0 ₫</div>
+          <div id="kpi-stock-unrealized" class="text-xs font-medium mt-1.5">Tạm tính thị trường: 0 ₫</div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Lợi Nhuận Đã Chốt (Sau Thuế Phí)</span>
+          <div id="kpi-realized-net" class="num text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">+29,020,995 ₫</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Trước thuế phí: +29,671,014 ₫</div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tổng Lãi Giao Dịch Thắng</span>
+          <div id="kpi-gross-win" class="num text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">+37,189,208 ₫</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Nổi bật: VPB (+105%), CTG (+77%), PLX (+69%)</div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tổng Lỗ Đã Cắt Lỗ</span>
+          <div id="kpi-gross-loss" class="num text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-2">-8,168,213 ₫</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Tỷ lệ Lãi/Lỗ (Profit Factor): <strong id="kpi-profit-factor" class="num text-slate-700 dark:text-slate-200">4.44x</strong></div>
+        </div>
+      </div>
+
+      <!-- Sector Allocation & Add Trade Form -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <h3 class="font-bold text-base text-slate-900 dark:text-white mb-1">Phân Bổ Danh Mục Theo Nhóm Ngành</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Tập trung vào Ngân hàng, Tiêu dùng thiết yếu & Thép</p>
+          <div class="h-60 flex items-center justify-center">
+            <canvas id="stock-sector-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <h3 class="font-bold text-base text-slate-900 dark:text-white">Ghi Nhận Lệnh Mua / Bán Mới</h3>
+              <span class="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">Tự động tính phí TCBS & VPS</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Phí mua TCBS: 0.03% (phí Sở) • Phí mua VPS: 0.2% • Thuế bán TNCN: 0.1%</p>
+          </div>
+
+          <form id="add-trade-form" onsubmit="handleAddTrade(event)" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label class="block font-semibold mb-1 text-slate-600 dark:text-slate-300">Sàn / CTCK</label>
+              <select id="trade-broker" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold">
+                <option value="TCBS">TCBS (0.03%)</option>
+                <option value="VPS">VPS (0.2%)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-slate-600 dark:text-slate-300">Loại lệnh</label>
+              <select id="trade-type" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold">
+                <option value="BUY">MUA VÀO</option>
+                <option value="SELL">BÁN CHỐT / CẮT</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-slate-600 dark:text-slate-300">Mã CP</label>
+              <input type="text" id="trade-ticker" required placeholder="VD: HPG" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 uppercase font-bold" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-slate-600 dark:text-slate-300">Ngày GD</label>
+              <input type="date" id="trade-date" required class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-slate-600 dark:text-slate-300">Giá khớp (VNĐ)</label>
+              <input type="number" id="trade-price" required min="100" step="10" placeholder="28000" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-slate-600 dark:text-slate-300">Số lượng CP</label>
+              <input type="number" id="trade-qty" required min="1" step="1" placeholder="100" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div class="col-span-2">
+              <label class="block font-semibold mb-1 text-slate-600 dark:text-slate-300">Lý do / Luận điểm giao dịch</label>
+              <input type="text" id="trade-reason" placeholder="VD: Tích sản vùng hỗ trợ..." class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            </div>
+            <div class="col-span-2 sm:col-span-4 flex justify-end pt-1">
+              <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                <span>Lưu giao dịch & Cập nhật danh mục</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Open Positions Table (Interactive Market Price Input + Multi-Source Auto Price Engine) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="font-bold text-base text-slate-900 dark:text-white">Danh Mục Cổ Phiếu Đang Nắm Giữ (Open Positions)</h3>
+              <span id="price-engine-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <span id="price-engine-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                <span id="price-engine-status-text">Sẵn sàng</span>
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Bao gồm cả cổ phiếu mua gốc và cổ phiếu nhận từ cổ tức. Cập nhật lần cuối: <strong id="price-last-updated" class="num text-slate-700 dark:text-slate-200">Chưa đồng bộ</strong>.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-auto-fetch-main" onclick="fetchAutoStockPrices(false)" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+              <i id="main-price-spin-icon" data-lucide="zap" class="w-3.5 h-3.5"></i>
+              <span>Cập nhật giá tự động</span>
+            </button>
+            <button onclick="toggleAutoPricePanel()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+              <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+              <span>Nguồn giá & Dán nhanh</span>
+            </button>
+            <button onclick="resetMarketPrices()" class="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 border border-transparent hover:border-slate-200 dark:hover:border-slate-800 rounded-xl transition">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              <span>Khôi phục giá tham chiếu</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Auto Price Engine Control Center Drawer -->
+        <div id="auto-price-panel" class="hidden rounded-2xl border border-emerald-200/80 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-slate-800/60 p-4 space-y-4">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+            <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <i data-lucide="globe" class="w-4 h-4 text-emerald-600"></i> A. API Thị Trường & CORS Proxy
+                </span>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" id="cfg-enable-api" onchange="savePriceConfigFromUI()" class="rounded accent-emerald-600" />
+                  <span class="font-semibold">Bật</span>
+                </label>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Truy vấn trực tiếp <code class="text-[10px] bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded">VPS → TCBS → VNDirect</code>; nếu trình duyệt chặn CORS, tự thử qua CORS Proxy (nếu cấu hình).
+              </p>
+              <div>
+                <label class="block text-[11px] font-semibold mb-1 text-slate-600 dark:text-slate-300">CORS Proxy tùy chọn (tuỳ chọn)</label>
+                <input type="text" id="cfg-cors-proxy" placeholder="VD: https://corsproxy.io/?" onchange="savePriceConfigFromUI()" class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <i data-lucide="table" class="w-4 h-4 text-blue-600"></i> B. Google Sheets CSV / JSON URL
+                </span>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" id="cfg-enable-feed" onchange="savePriceConfigFromUI()" class="rounded accent-blue-600" />
+                  <span class="font-semibold">Bật</span>
+                </label>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Dùng link <strong>Publish to web (.csv)</strong> từ Google Sheet có hàm <code class="text-[10px] bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded">=GOOGLEFINANCE("HOSE:"&A2,"price")</code> để tránh chặn CORS.
+              </p>
+              <div>
+                <label class="block text-[11px] font-semibold mb-1 text-slate-600 dark:text-slate-300">Đường dẫn CSV hoặc JSON</label>
+                <input type="url" id="cfg-feed-url" placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv" onchange="savePriceConfigFromUI()" class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div class="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <i data-lucide="clock" class="w-4 h-4 text-amber-600"></i> C. Tự Động Làm Mới Định Kỳ
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold mb-1 text-slate-600 dark:text-slate-300">Chu kỳ tự động cập nhật</label>
+                <select id="cfg-refresh-interval" onchange="updateAutoRefreshSchedule()" class="w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  <option value="0">Tắt (Chỉ cập nhật thủ công)</option>
+                  <option value="60000">Mỗi 1 phút (60s)</option>
+                  <option value="300000">Mỗi 5 phút (300s)</option>
+                  <option value="900000">Mỗi 15 phút (900s)</option>
+                </select>
+              </div>
+              <div class="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50 text-[11px] text-amber-800 dark:text-amber-200 leading-snug">
+                <strong>Lưu ý CORS:</strong> Nếu API sàn bị trình duyệt chặn CORS, hãy dùng <strong>Google Sheets CSV</strong> hoặc <strong>Dán nhanh bảng giá</strong> bên dưới.
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <i data-lucide="clipboard-paste" class="w-4 h-4 text-emerald-600"></i> D. Dán Nhanh Bảng Giá Hàng Loạt (Quick Paste)
+              </span>
+              <span class="text-[11px] text-slate-400">Hỗ trợ định dạng <code class="bg-slate-100 dark:bg-slate-800 px-1 rounded">HPG 28200</code>, <code class="bg-slate-100 dark:bg-slate-800 px-1 rounded">MBB, 25.4</code> hoặc <code class="bg-slate-100 dark:bg-slate-800 px-1 rounded">SAB	54500</code></span>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <textarea id="quick-paste-input" rows="2" placeholder="Ví dụ:&#10;HPG 28200&#10;MBB, 25400&#10;VPB 21.5" class="num flex-1 px-3 py-2 rounded-xl text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+              <button type="button" onclick="applyQuickPastePrices()" class="sm:self-end px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition whitespace-nowrap">
+                Áp dụng bảng giá dán
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider">
+                <th class="py-3 px-2.5 font-semibold">Mã CP</th>
+                <th class="py-3 px-2.5 font-semibold">Ngành / Sàn</th>
+                <th class="py-3 px-2.5 font-semibold text-right">KL Nắm Giữ</th>
+                <th class="py-3 px-2.5 font-semibold text-right">Giá Vốn TB</th>
+                <th class="py-3 px-2.5 font-semibold text-right">Tổng vốn gốc</th>
+                <th class="py-3 px-2.5 font-semibold text-right">Giá thị trường (Sửa)</th>
+                <th class="py-3 px-2.5 font-semibold">Nguồn giá</th>
+                <th class="py-3 px-2.5 font-semibold text-right">Lãi/Lỗ Tạm Tính</th>
+                <th class="py-3 px-2.5 font-semibold">Luận điểm đầu tư</th>
+              </tr>
+            </thead>
+            <tbody id="open-positions-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Trade Journal & History Table -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="font-bold text-base text-slate-900 dark:text-white">Nhật Ký Giao Dịch Thực Chiến (2021 – 2026)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Các thương vụ tiêu biểu và ghi chú tâm lý giao dịch từ file gốc</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="trade-filter-select" onchange="renderTradeLog()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <option value="ALL">Tất cả giao dịch</option>
+              <option value="WIN">Chỉ lệnh Chốt lời (+)</option>
+              <option value="LOSS">Chỉ lệnh Cắt lỗ (-)</option>
+              <option value="OPEN">Lệnh Mua tích sản</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto max-h-96">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead class="sticky top-0 bg-white dark:bg-slate-900 z-10">
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider">
+                <th class="py-2.5 px-2.5 font-semibold">Ngày</th>
+                <th class="py-2.5 px-2.5 font-semibold">Sàn</th>
+                <th class="py-2.5 px-2.5 font-semibold">Mã CP</th>
+                <th class="py-2.5 px-2.5 font-semibold text-right">KL</th>
+                <th class="py-2.5 px-2.5 font-semibold text-right">Giá Mua</th>
+                <th class="py-2.5 px-2.5 font-semibold text-right">Giá Bán</th>
+                <th class="py-2.5 px-2.5 font-semibold text-right">Lãi / Lỗ Ròng</th>
+                <th class="py-2.5 px-2.5 font-semibold">Ghi chú & Bài học</th>
+<th class="py-2.5 px-2.5 font-semibold text-right">Sửa / Xóa</th>
+              </tr>
+            </thead>
+            <tbody id="trade-log-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: ĐẦU TƯ KHÁC & SỔ CỔ TỨC (OTHER ASSETS & DIVIDEND LEDGER)       -->
+    <!-- ===================================================================== -->
+    <section id="tab-other-assets" class="tab-panel hidden space-y-6">
+
+      <!-- KPI cổ tức (tự tính từ dữ liệu cổ tức thực nhận) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase text-emerald-600 dark:text-emerald-400">Tổng Cổ Tức Tiền Mặt</span>
+            <i data-lucide="banknote" class="w-4 h-4 text-emerald-500"></i>
+          </div>
+          <div id="kpi-total-dividends" class="num text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">—</div>
+          <p id="kpi-div-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5"></p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase text-blue-600 dark:text-blue-400">Cổ Tức 12 Tháng Gần Nhất</span>
+            <i data-lucide="calendar-clock" class="w-4 h-4 text-blue-500"></i>
+          </div>
+          <div id="kpi-div-12m" class="num text-xl font-extrabold text-blue-600 dark:text-blue-400 mt-2">—</div>
+          <p id="kpi-div-12m-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5"></p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase text-amber-600 dark:text-amber-400">Cổ Phiếu Thưởng</span>
+            <i data-lucide="gift" class="w-4 h-4 text-amber-500"></i>
+          </div>
+          <div id="kpi-div-bonus" class="num text-xl font-extrabold text-amber-600 dark:text-amber-400 mt-2">—</div>
+          <p id="kpi-div-bonus-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5"></p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase text-rose-600 dark:text-rose-400">Tháng Còn Trống Dòng Tiền</span>
+            <i data-lucide="calendar-x" class="w-4 h-4 text-rose-500"></i>
+          </div>
+          <div id="kpi-div-gaps" class="num text-xl font-extrabold text-rose-600 dark:text-rose-400 mt-2">—</div>
+          <p id="kpi-div-gaps-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5"></p>
+        </div>
+      </div>
+
+      <!-- 12-Month Dividend Cash Flow Calendar & Core Screening Matrix (Level 2 Filter) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 mb-1">
+              <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
+              <span>Bản Đồ Cổ Tức 12 Tháng & Bộ Lọc A+/A Core</span>
+            </div>
+            <h3 class="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Lịch Nhận Cổ Tức Theo Tháng (Phủ Kín Dòng Tiền Quanh Năm)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Tổng hợp đầy đủ <span class="div-count-text">36 đợt cổ tức thực nhận (2024–2026)</span> + 10 mã đạt chuẩn <strong>A+ | Core</strong> & <strong>A | Core</strong> trong file lọc Level 2.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+<label class="inline-flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">Năm
+<select id="div-year-select" onchange="setDivCalYear(this.value)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"></select>
+</label>
+<span id="div-year-note" class="hidden text-[10px] text-amber-600 dark:text-amber-400"></span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-800">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Đang nắm giữ / Đã nhận
+            </span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold border border-blue-200 dark:border-blue-800">
+              <span class="w-2 h-2 rounded-full bg-blue-500"></span> Đề xuất lấp tháng trống
+            </span>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
+            <span class="text-xs font-bold text-slate-800 dark:text-slate-200">Biểu Đồ Dòng Tiền Cổ Tức Thực Nhận Theo Tháng (<span id="div-chart-year">năm đang chọn</span>)</span>
+            <span id="monthly-div-summary-badge" class="num text-xs font-bold text-emerald-600 dark:text-emerald-400">Tổng tiền mặt: 7,330,375 ₫ • Cổ phiếu thưởng: 973 cp</span>
+          </div>
+          <div class="h-56">
+            <canvas id="dividend-monthly-chart"></canvas>
+          </div>
+        </div>
+
+        <div id="dividend-12month-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3"></div>
+
+        <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <h4 class="font-bold text-sm text-slate-900 dark:text-white">Top 10 Cổ Phiếu Cổ Tức Đạt Chuẩn Vòng 2 (A+ & A Core)</h4>
+            <span class="text-[11px] text-slate-400">Ưu tiên thêm QNS, IDC, TLG để phủ kín Tháng 1, 4, 6, 7, 8, 12</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider">
+                  <th class="py-2 px-2 font-semibold">Mã</th>
+                  <th class="py-2 px-2 font-semibold">Xếp loại</th>
+                  <th class="py-2 px-2 font-semibold text-right">Giá lọc</th>
+                  <th class="py-2 px-2 font-semibold text-right">Yield TCBS</th>
+                  <th class="py-2 px-2 font-semibold text-right">CT 5Y (đ/năm)</th>
+                  <th class="py-2 px-2 font-semibold text-center">Đợt/năm</th>
+                  <th class="py-2 px-2 font-semibold">Tháng chi trả</th>
+                  <th class="py-2 px-2 font-semibold text-right">ROE / P/E</th>
+                  <th class="py-2 px-2 font-semibold">Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody id="dividend-screener-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      
+      <!-- Quản lý danh sách A+/A Core + Import Google Sheet -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div>
+            <h3 class="font-bold text-base text-slate-900 dark:text-white">Quản lý bộ lọc Cổ tức A+ / A Core (Vòng 2)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Thêm / sửa mã thủ công, hoặc dán link Google Sheet rồi bấm Lọc để cập nhật danh sách.</p>
+          </div>
+          <button type="button" onclick="openCoreStockEdit(-1)" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">
+            + Thêm mã Core
+          </button>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 p-3.5 space-y-2.5">
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">Link Google Sheet (công khai hoặc “Anyone with the link”)</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="url" id="core-sheet-url" value="https://docs.google.com/spreadsheets/d/1NqK2Mcd47l2f5A0E2CHhNZdkkqc7TzEW/edit?usp=sharing" placeholder="https://docs.google.com/spreadsheets/d/..../edit?usp=sharing" class="flex-1 px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700" />
+            <button type="button" onclick="importCoreFromSheet()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shrink-0">
+              Lọc & cập nhật
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+            Sheet lọc cổ tức DEVIC — cột nhận diện: <code class="px-1 rounded bg-slate-200/70 dark:bg-slate-700">Mã</code>,
+            <code class="px-1 rounded bg-slate-200/70 dark:bg-slate-700">Giá hiện tại</code>,
+            <code class="px-1 rounded bg-slate-200/70 dark:bg-slate-700">% Cổ tức TCBS</code>,
+            <code class="px-1 rounded bg-slate-200/70 dark:bg-slate-700">Tháng trả cổ tức</code>,
+            <code class="px-1 rounded bg-slate-200/70 dark:bg-slate-700">TỔNG ĐIỂM /100</code>,
+            <code class="px-1 rounded bg-slate-200/70 dark:bg-slate-700">Xếp loại</code>.
+            Link mặc định đã gắn sheet của bạn; bấm <strong>Lọc &amp; cập nhật</strong> để sync.
+          </p>
+          <p id="core-sheet-status" class="text-[11px] font-medium text-slate-500"></p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider">
+                <th class="py-2 px-2 font-semibold">Mã</th>
+                <th class="py-2 px-2 font-semibold">Xếp loại</th>
+                <th class="py-2 px-2 font-semibold text-right">Giá</th>
+                <th class="py-2 px-2 font-semibold text-right">Yield</th>
+                <th class="py-2 px-2 font-semibold">Tháng trả</th>
+                <th class="py-2 px-2 font-semibold text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="core-manage-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
+<!-- Dividend Chart + Add Dividend Form -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <h3 class="font-bold text-base text-slate-900 dark:text-white mb-1">Dòng Tiền Cổ Tức Tiền Mặt Theo Mã Cổ Phiếu</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Thu nhập thụ động thực nhận sau thuế TNCN 5%</p>
+          <div class="h-64">
+            <canvas id="dividend-bar-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+          <div>
+            <h3 class="font-bold text-base text-slate-900 dark:text-white mb-1">Thêm Khoản Cổ Tức Mới</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Tự động khấu trừ 5% thuế TNCN đối với cổ tức tiền mặt</p>
+          </div>
+          <form onsubmit="handleAddDividend(event)" class="space-y-3 text-xs">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block font-semibold mb-1">Mã cổ phiếu</label>
+                <input type="text" id="div-ticker" required placeholder="VD: SAB" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 uppercase font-bold" />
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Ngày thực hiện</label>
+                <input type="date" id="div-date" required class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block font-semibold mb-1">Loại cổ tức</label>
+                <select id="div-type" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold">
+                  <option value="Tiền mặt">Tiền mặt (VNĐ)</option>
+                  <option value="Cổ phiếu">Cổ phiếu (CP)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Sàn lưu ký</label>
+                <select id="div-broker" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold">
+                  <option value="TCBS">TCBS</option>
+                  <option value="VPS">VPS</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block font-semibold mb-1">Số lượng CP chốt quyền</label>
+                <input type="number" id="div-shares" required min="1" placeholder="400" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Giá trị/CP (đ) hoặc Số CP nhận</label>
+                <input type="number" id="div-value" required min="1" placeholder="3000" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+              + Ghi nhận cổ tức
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Dividend Ledger Table -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="font-bold text-base text-slate-900 dark:text-white">Sổ Theo Dõi Cổ Tức Chi Tiết (2024 – 2026)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Toàn bộ lịch sử nhận cổ tức tiền mặt và cổ phiếu thưởng trên VPS & TCBS</p>
+          </div>
+          <select id="div-filter-type" onchange="renderDividendsSection()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <option value="ALL">Tất cả loại cổ tức</option>
+            <option value="Tiền mặt">Chỉ Tiền mặt</option>
+            <option value="Cổ phiếu">Chỉ Cổ phiếu</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto max-h-96">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead class="sticky top-0 bg-white dark:bg-slate-900 z-10">
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider">
+                <th class="py-2.5 px-2.5 font-semibold">Ngày TH</th>
+                <th class="py-2.5 px-2.5 font-semibold">Mã CP</th>
+                <th class="py-2.5 px-2.5 font-semibold">Sàn</th>
+                <th class="py-2.5 px-2.5 font-semibold">Loại</th>
+                <th class="py-2.5 px-2.5 font-semibold text-right">Tỷ lệ</th>
+                <th class="py-2.5 px-2.5 font-semibold text-right">KL Chốt</th>
+                <th class="py-2.5 px-2.5 font-semibold text-right">Thực Nhận (Sau thuế)</th>
+                <th class="py-2.5 px-2.5 font-semibold text-right">CP Nhận Thêm</th>
+                <th class="py-2.5 px-2.5 font-semibold text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="dividend-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: CỐ VẤN AI & BÁO CÁO PHÂN TÍCH (ADVISOR & REBALANCING)          -->
+    <!-- ===================================================================== -->
+    <section id="tab-advisor" class="tab-panel hidden space-y-6">
+
+      <!-- Portfolio Health Score Banner -->
+      <div class="bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 text-white rounded-2xl p-6 sm:p-7 shadow-lg border border-slate-700/60">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div class="space-y-2 max-w-2xl">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-semibold">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>Báo Cáo Chẩn Đoán Danh Mục DEVIC</span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Sức Khỏe Tháp Tài Sản & Kỷ Luật Giao Dịch</h2>
+            <p id="advisor-summary-text" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Đang phân tích cấu trúc tài sản hiện tại...
+            </p>
+          </div>
+
+          <div class="flex items-center gap-4 bg-white/10 backdrop-blur-sm px-5 py-4 rounded-2xl border border-white/10 shrink-0">
+            <div class="text-center">
+              <div class="text-[11px] uppercase tracking-wider text-slate-300 font-semibold">Điểm Sức Khỏe</div>
+              <div id="advisor-health-score" class="num text-4xl font-extrabold text-emerald-400 mt-0.5">86<span class="text-lg text-slate-300">/100</span></div>
+              <div id="advisor-health-label" class="text-xs font-semibold text-emerald-300 mt-0.5">Rất Vững Vàng</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 Diagnostic Columns: Strengths, Warnings, Action Plan -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div class="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-base">
+            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+            <h3>Điểm Mạnh Nổi Bật</h3>
+          </div>
+          <ul id="advisor-strengths-list" class="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300"></ul>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div class="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold text-base">
+            <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+            <h3>Cảnh Báo & Điểm Cần Lưu Ý</h3>
+          </div>
+          <ul id="advisor-warnings-list" class="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300"></ul>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <div class="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-base">
+            <i data-lucide="compass" class="w-5 h-5"></i>
+            <h3>Khuyến Nghị Hành Động Tiếp Theo</h3>
+          </div>
+          <ul id="advisor-actions-list" class="space-y-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300"></ul>
+        </div>
+      </div>
+
+      <!-- Interactive Capital Allocation & Rebalance Simulator -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Công Cụ Giả Lập Phân Bổ Vốn Mới</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Nhập số tiền nhàn rỗi mới (hoặc khi đáo hạn sổ tiết kiệm 200tr) để xem tháp tài sản thay đổi ra sao</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+          <div>
+            <label class="block font-semibold mb-1">Số tiền dự kiến đầu tư thêm (VNĐ)</label>
+            <input type="number" id="sim-new-capital" value="50000000" step="5000000" oninput="updateRebalanceSimulator()" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Tỷ lệ vào Tầng 1 Phòng thủ (%)</label>
+            <input type="range" id="sim-pct-t1" min="0" max="100" value="30" oninput="updateRebalanceSimulator()" class="w-full accent-blue-600 mt-2" />
+            <div class="text-right font-bold text-blue-600 dark:text-blue-400" id="sim-lbl-t1">30%</div>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Tỷ lệ vào Tầng 2 Thu nhập (%)</label>
+            <input type="range" id="sim-pct-t2" min="0" max="100" value="20" oninput="updateRebalanceSimulator()" class="w-full accent-amber-500 mt-2" />
+            <div class="text-right font-bold text-amber-600 dark:text-amber-400" id="sim-lbl-t2">20%</div>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Tỷ lệ vào Tầng 3 Cổ phiếu/CCQ (%)</label>
+            <input type="range" id="sim-pct-t3" min="0" max="100" value="50" oninput="updateRebalanceSimulator()" class="w-full accent-emerald-600 mt-2" />
+            <div class="text-right font-bold text-emerald-600 dark:text-emerald-400" id="sim-lbl-t3">50%</div>
+          </div>
+        </div>
+
+        <div id="simulator-result-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2"></div>
+      </div>
+
+      <!-- Direct AI Financial Advisor Chat Section (Embedded in Advisor Tab) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center shadow-sm shrink-0">
+              <i data-lucide="bot" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Trợ Lý AI Cố Vấn Danh Mục & Phân Bổ Vốn</h3>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Đã nạp dữ liệu danh mục
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Hỏi trực tiếp về khoản tiền sắp đầu tư, chọn mã cổ tức A+, hoặc cách xoay vòng sổ tiết kiệm 200 triệu.</p>
+            </div>
+          </div>
+          <button type="button" onclick="clearAiChatHistory()" class="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>Xóa đoạn chat</span>
+          </button>
+        </div>
+
+        <!-- Hồ sơ & mục tiêu tài chính -->
+        <details id="profile-box" class="text-xs p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70">
+          <summary class="cursor-pointer font-semibold text-emerald-600 dark:text-emerald-400">Hồ sơ & mục tiêu tài chính — AI luôn nhớ, lưu cùng dữ liệu lên Google Sheet</summary>
+          <div class="mt-3 space-y-2">
+            <label class="block font-semibold">Mục tiêu (số tiền, mốc thời gian)
+              <textarea id="pf-goals" rows="3" placeholder="VD: 2 tỷ mua nhà trong 3 năm; quỹ khẩn cấp 6 tháng chi tiêu; thu nhập thụ động 20tr/tháng sau 5 năm..." class="mt-1 w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-normal"></textarea>
+            </label>
+            <label class="block font-semibold">Khẩu vị rủi ro & ràng buộc
+              <textarea id="pf-risk" rows="3" placeholder="VD: chịu lỗ tối đa 15%; không vay margin; luôn giữ 100tr tiền mặt; chi tiêu gia đình ~40tr/tháng; có con nhỏ..." class="mt-1 w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-normal"></textarea>
+            </label>
+            <label class="block font-semibold">Ghi chú khác AI cần nhớ
+              <textarea id="pf-notes" rows="2" placeholder="VD: sắp có khoản thu lớn tháng 3; không thích crypto; quyết định đã chốt..." class="mt-1 w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-normal"></textarea>
+            </label>
+            <button type="button" onclick="saveProfile(true)" class="px-3.5 py-2 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">Lưu hồ sơ</button>
+            <div class="pt-3"><p class="font-semibold">Luận điểm đầu tư đã lưu (<span id="ins-count">0</span>) — sửa trực tiếp được</p><div id="ins-list" class="space-y-2 mt-1.5"></div></div>
+          </div>
+        </details>
+
+        <!-- Cài đặt Gemini -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70">
+          <input type="password" id="ai-key" onchange="saveAiSettings();if(this.value.trim())testProvider('gemini')" placeholder="Gemini API key (AIza...)" class="sm:col-span-5 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700" />
+          <input type="text" id="ai-model" list="ai-model-list" onfocus="this.dataset.v=this.value;this.value=''" onblur="if(!this.value)this.value=this.dataset.v||''" onchange="saveAiSettings()" placeholder="Model (vd: gemini-3-flash-preview)" class="sm:col-span-4 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700" />
+          <datalist id="ai-model-list"></datalist>
+          <button type="button" onclick="loadGeminiModels()" class="sm:col-span-3 px-3 py-2 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">Tìm model mới nhất</button>
+          <div class="sm:col-span-12 flex items-center gap-2"><button type="button" onclick="testProvider('gemini')" class="px-3 py-1 rounded-lg font-semibold bg-slate-800 dark:bg-slate-700 text-white">Test Gemini</button><span id="ai-test-gemini" class="text-[11px] text-slate-400">Chưa test</span></div>
+          <p class="sm:col-span-12 text-[11px] text-slate-400">Key được lưu trên thiết bị và tự động sao lưu lên Google Sheet của bạn (<code class="px-1 rounded bg-slate-200/70 dark:bg-slate-800">DEVIC_STATE</code>) khi bật đồng bộ bên dưới; không đưa vào file JSON tải về. Lấy key tại aistudio.google.com/apikey.</p>
+        </div>
+
+        <details class="text-xs p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70">
+          <summary class="cursor-pointer font-semibold text-emerald-600 dark:text-emerald-400">AI dự phòng khi hết lượt &amp; Sao lưu API key lên Google Sheet: ChatGPT, Claude, DeepSeek, AI khác</summary>
+          <div class="mt-3 space-y-2.5">
+            <div class="p-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="space-y-0.5">
+                <label class="inline-flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100 cursor-pointer">
+                  <input type="checkbox" id="ai-backup-sheet" onchange="saveOtherAi()" checked class="rounded accent-emerald-600" />
+                  <span>Tự động sao lưu toàn bộ API key AI lên Google Sheet</span>
+                </label>
+                <div id="ai-sheet-backup-status" class="text-[11px] text-emerald-700 dark:text-emerald-300">Lưu Gemini &amp; các AI dự phòng vào tab DEVIC_STATE để mở máy khác tự kéo về.</div>
+              </div>
+              <button type="button" onclick="backupAiKeysToSheetNow()" class="shrink-0 px-3 py-1.5 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">Sao lưu key lên Sheet</button>
+            </div>
+            <label class="flex items-center gap-2 font-semibold">Ưu tiên dùng trước:
+              <select id="ai-primary" onchange="saveOtherAi()" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                <option value="gemini">Gemini</option><option value="groq">Groq</option><option value="cerebras">Cerebras</option><option value="openrouter">OpenRouter</option><option value="mistral">Mistral</option><option value="openai">ChatGPT</option><option value="anthropic">Claude</option><option value="deepseek">DeepSeek</option><option value="custom">AI khác</option>
+              </select>
+            </label>
+            <button type="button" onclick="testAllProviders()" class="px-3 py-1.5 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Test tất cả AI đã nhập key</button>
+            <div id="ai-others" class="space-y-2"></div>
+            <p class="text-[11px] text-slate-400">AI nào có key sẽ nằm trong hàng đợi. Groq, Cerebras, OpenRouter, Mistral có gói free: nhớ điền cả tên model. AI đang dùng báo hết lượt/lỗi thì tự chuyển sang AI kế tiếp và ghi rõ AI nào đã trả lời. Chỉ Gemini có Google Search; các AI còn lại dựa trên dữ liệu trong app.</p>
+          </div>
+        </details>
+
+        <!-- Quick Prompt Suggestions -->
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="sendQuickAiPrompt('Tôi sắp có 50 triệu nhàn rỗi, nên phân bổ vào tầng nào của tháp tài sản và mua mã cổ tức nào?')" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70 transition text-left">
+            💡 Có 50tr sắp đầu tư nên chia thế nào?
+          </button>
+          <button type="button" onclick="sendQuickAiPrompt('Khi sổ tiết kiệm 200 triệu đáo hạn, tôi nên tái cơ cấu bao nhiêu vào QNS, IDC, TLG để phủ kín cổ tức 12 tháng?')" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/70 transition text-left">
+            📅 Đáo hạn sổ 200tr nên mua cổ tức gì?
+          </button>
+          <button type="button" onclick="sendQuickAiPrompt('Đánh giá giúp tôi rủi ro của 11 mã cổ phiếu hiện tại (SAB, HPG, VPB, MBB...) và mã nào cần cơ cấu bớt?')" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70 transition text-left">
+            ⚖️ Soi rủi ro 11 mã đang nắm giữ
+          </button>
+        </div>
+
+        <!-- Embedded Chat Messages Area -->
+        <div id="advisor-chat-messages" class="h-80 sm:h-96 overflow-y-auto rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3 text-xs sm:text-sm"></div>
+
+        <!-- Embedded Chat Input Form -->
+        <form onsubmit="handleAiChatSubmit(event, 'advisor-chat-input')" class="flex items-center gap-2.5">
+          <input type="text" id="advisor-chat-input" placeholder="Nhập câu hỏi tư vấn (VD: Tôi có 30 triệu muốn mua thêm cổ phiếu cổ tức tháng 1 & 4)..." class="flex-1 px-4 py-3 rounded-xl text-xs sm:text-sm bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <button type="submit" id="advisor-chat-send-btn" class="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition shrink-0">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            <span>Gửi AI</span>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 5: DỮ LIỆU & SAO LƯU (DATA MANAGEMENT & EXPORT)                   -->
+    <!-- ===================================================================== -->
+    <section id="tab-data" class="tab-panel hidden space-y-6">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <h3 class="font-bold text-lg text-slate-900 dark:text-white">Quản Lý Dữ Liệu & Đồng Bộ</h3>
+        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+          Toàn bộ dữ liệu từ bảng Google Sheet của bạn đã được nạp sẵn và tự động lưu vào trình duyệt (<code class="text-xs bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">IndexedDB + localStorage</code> hoạt động cả khi mất mạng). Bạn có thể xuất file báo cáo hoặc khôi phục lại dữ liệu gốc bất cứ lúc nào.
+        </p>
+
+        <div class="flex flex-wrap gap-3 pt-2">
+          <button onclick="exportPortfolioCSV()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+            <span>Xuất Danh Mục & Cổ Tức (CSV)</span>
+          </button>
+
+          <button onclick="exportBackupJSON()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white shadow-sm transition">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Tải File Sao Lưu Toàn Bộ (JSON)</span>
+          </button>
+
+          <button type="button" onclick="triggerImportBackupJSON()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span>Nhập / Khôi Phục Từ File JSON</span>
+          </button>
+
+          <button type="button" onclick="createManualBackupSnapshot()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            <span>Chụp Bản Sao Lưu Cục Bộ</span>
+          </button>
+
+          <button onclick="confirmResetFactoryData()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+            <span>Khôi Phục Dữ Liệu Gốc Từ Sheet</span>
+          </button>
+        </div>
+      </div>
+
+
+      <!-- Kho sao lưu tự động trên IndexedDB -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-base text-slate-900 dark:text-white">Kho Sao Lưu Tự Động Trên Thiết Bị (IndexedDB)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Hệ thống tự chụp bản dự phòng trước khi migrate, trước khi xử lý xung đột và trước khi nhập file JSON.</p>
+          </div>
+          <span id="pwa-storage-backend-badge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">IndexedDB Offline</span>
+        </div>
+        <div id="pwa-backup-snapshots-list" class="space-y-2 text-xs"></div>
+      </div>
+
+      <!-- Đồng bộ Google Sheet -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <h3 class="font-bold text-base text-slate-900 dark:text-white">Đồng Bộ Google Sheet (data nhập vào không bị mất)</h3>
+          <span id="sync-status" class="text-xs font-semibold text-slate-500">Chưa kết nối</span>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Mỗi lần sửa số liệu, dashboard tự lưu lên Sheet (tab <code class="bg-slate-100 dark:bg-slate-800 px-1 rounded">DEVIC_STATE</code> + 2 tab xem nhanh). Mở trên máy khác sẽ tự kéo về. Cùng Apps Script này còn lấy giá cổ phiếu phía server nên không bị chặn CORS.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <input type="url" id="sync-url" onchange="saveSyncSettings()" placeholder="URL Web App (https://script.google.com/macros/s/.../exec)" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          <input type="password" id="sync-token" onchange="saveSyncSettings()" placeholder="Mật khẩu (TOKEN trong script)" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+          <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer"><input type="checkbox" id="sync-auto" onchange="saveSyncSettings()" class="rounded accent-emerald-600" /> Tự động lưu khi có thay đổi</label>
+          <button onclick="connectSheet()" class="px-3.5 py-2 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">Lưu & kết nối</button>
+          <button onclick="pushToSheet(false)" class="px-3.5 py-2 rounded-xl font-semibold bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 text-white transition">Đẩy lên Sheet</button>
+          <button onclick="pullFromSheet(false)" class="px-3.5 py-2 rounded-xl font-semibold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 transition">Kéo từ Sheet</button>
+        </div>
+        <details class="text-xs">
+          <summary class="cursor-pointer font-semibold text-emerald-600 dark:text-emerald-400">Hướng dẫn cài (4 bước) + code Apps Script</summary>
+          <ol class="list-decimal ml-5 mt-2 space-y-1 text-slate-600 dark:text-slate-300">
+            <li>Mở Google Sheet của mày → <b>Tiện ích mở rộng → Apps Script</b>.</li>
+            <li>Xóa code cũ, dán code bên dưới, <b>đổi TOKEN</b> thành mật khẩu riêng.</li>
+            <li><b>Triển khai → Tùy chọn triển khai mới → Ứng dụng web</b>: Thực thi bằng "Tôi", Ai có quyền truy cập "Bất kỳ ai" → cấp quyền. Sửa script sau này thì phải tạo phiên bản triển khai mới.</li>
+            <li>Copy URL kết thúc bằng <code>/exec</code> dán vào ô trên cùng mật khẩu → bấm "Lưu & kết nối".</li>
+          </ol>
+          <button onclick="copyGasCode()" class="mt-2 px-3 py-1.5 rounded-lg font-semibold bg-slate-800 dark:bg-slate-700 text-white">Copy code</button>
+          <pre id="gas-code" class="mt-2 p-3 rounded-xl bg-slate-100 dark:bg-slate-800 overflow-x-auto max-h-72 text-[11px] leading-snug"></pre>
+        </details>
+      </div>
+
+      <!-- Broker Fee Reference Card from Sheet -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200 dark:border-slate-800 shadow-sm">
+        <h3 class="font-bold text-base text-slate-900 dark:text-white mb-1">Biểu Phí Giao Dịch Các CTCK (Tham Chiếu Từ Sheet)</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Cơ sở tối ưu chi phí giao dịch khi tái cơ cấu danh mục</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
+            <div class="font-bold text-emerald-600 dark:text-emerald-400">TCBS (Đang dùng chính)</div>
+            <div class="mt-1 text-slate-600 dark:text-slate-300">Phí GD cổ phiếu: <strong>0.03%</strong> (phí Sở / gói Zero Fee). Phí hệ thống 0đ.</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
+            <div class="font-bold text-blue-600 dark:text-blue-400">VPS (Đang dùng song song)</div>
+            <div class="mt-1 text-slate-600 dark:text-slate-300">GD trực tuyến: <strong>0.20%</strong>. Phí DV hệ thống: 330k/năm, Bảo an TK: 60k/năm.</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
+            <div class="font-bold text-slate-700 dark:text-slate-200">Pinetree / Mirae Asset / FPTS</div>
+            <div class="mt-1 text-slate-600 dark:text-slate-300">Pinetree: 0% phí (chỉ 0.03% phí Sở). Mirae Asset & FPTS: 0.15%.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal: Edit Asset Snapshot for Selected Month -->
+  <div id="edit-snapshot-modal" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-xl w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+        <h3 class="font-bold text-base sm:text-lg text-slate-900 dark:text-white">Cập Nhật Số Dư Tài Sản (<span id="modal-month-title">Tháng 6/2026</span>)</h3>
+        <button onclick="closeEditSnapshotModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="snapshot-form" onsubmit="saveSnapshotEdits(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block font-semibold mb-1">Tiền mặt (VNĐ)</label>
+          <input type="text" inputmode="numeric" data-money id="inp-cash" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Vàng (VNĐ)</label>
+          <input type="text" inputmode="numeric" data-money id="inp-gold" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Bảo hiểm (VNĐ)</label>
+          <input type="text" inputmode="numeric" data-money id="inp-insurance" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Tiền gửi tiết kiệm (VNĐ)</label>
+          <input type="text" inputmode="numeric" data-money id="inp-savings" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Trái phiếu (VNĐ)</label>
+          <input type="text" inputmode="numeric" data-money id="inp-bonds" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Cổ phiếu (VNĐ) <button type="button" onclick="fillStocksFromPortfolio()" class="ml-1 text-emerald-600 dark:text-emerald-400 underline font-semibold">lấy từ danh mục</button></label>
+          <input type="text" inputmode="numeric" data-money id="inp-stocks" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Chứng chỉ quỹ TCBS (VNĐ)</label>
+          <input type="text" inputmode="numeric" data-money id="inp-fund-tcbs" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Chứng chỉ quỹ Topi (VNĐ)</label>
+          <input type="text" inputmode="numeric" data-money id="inp-fund-topi" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block font-semibold mb-1">Crypto / Tài sản rủi ro (VNĐ)</label>
+          <input type="text" inputmode="numeric" data-money id="inp-crypto" class="num w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block font-semibold mb-1">Ghi chú kỳ này</label>
+          <input type="text" id="inp-note" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+        </div>
+        <div class="sm:col-span-2 flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEditSnapshotModal()" class="px-4 py-2 rounded-xl font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Hủy</button>
+          <button type="submit" class="px-4 py-2 rounded-xl font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Floating Quick AI Chat Widget (Accessible from Any Tab) -->
+  <div id="floating-ai-widget" class="fixed bottom-4 right-4 z-40 flex flex-col items-end">
+    <div id="floating-ai-drawer" class="hidden mb-3 w-[calc(100vw-2rem)] sm:w-96 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col">
+      <div class="px-4 py-3 bg-gradient-to-r from-emerald-600 to-teal-700 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <div>
+            <div class="font-bold text-xs sm:text-sm">Cố Vấn AI DEVIC</div>
+            <div class="text-[10px] text-emerald-100">Hiểu rõ tháp tài sản & danh mục của bạn</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="clearAiChatHistory()" title="Xóa lịch sử chat" class="p-1.5 rounded-lg hover:bg-white/15 transition">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          </button>
+          <button type="button" onclick="toggleFloatingAiChat()" title="Thu gọn" class="p-1.5 rounded-lg hover:bg-white/15 transition">
+            <i data-lucide="chevron-down" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="px-3 py-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 flex gap-1.5 overflow-x-auto">
+        <button type="button" onclick="sendQuickAiPrompt('Tôi có 30 triệu sắp đầu tư, nên bỏ vào đâu hợp lý nhất lúc này?')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 whitespace-nowrap transition">
+          +30tr nên đầu tư gì?
+        </button>
+        <button type="button" onclick="sendQuickAiPrompt('Nên mua mã cổ tức nào để nhận tiền Tháng 1 và Tháng 4?')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 whitespace-nowrap transition">
+          Lấp cổ tức T1 & T4
+        </button>
+        <button type="button" onclick="sendQuickAiPrompt('Tỷ trọng tháp tài sản hiện tại của tôi đang thừa hay thiếu tầng nào?')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-emerald-500 whitespace-nowrap transition">
+          Soi tháp tài sản
+        </button>
+      </div>
+
+      <div id="floating-chat-messages" class="h-72 overflow-y-auto p-3.5 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/60 text-xs"></div>
+
+      <form onsubmit="handleAiChatSubmit(event, 'floating-chat-input')" class="p-2.5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center gap-2">
+        <input type="text" id="floating-chat-input" placeholder="Hỏi AI về khoản tiền sắp đầu tư..." class="flex-1 px-3 py-2 rounded-xl text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <button type="submit" id="floating-chat-send-btn" class="p-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition shrink-0">
+          <i data-lucide="send" class="w-4 h-4"></i>
+        </button>
+      </form>
+    </div>
+
+    <button type="button" onclick="toggleFloatingAiChat()" class="inline-flex items-center gap-2 px-4 py-3 rounded-full bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-600/30 border border-emerald-400/30 transition transform hover:scale-105">
+      <i data-lucide="message-square" class="w-4 h-4"></i>
+      <span>Hỏi Cố Vấn AI</span>
+    </button>
+  </div>
+
+  <script type="module" src="./assets/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+{
+  "id": "/",
+  "name": "DEVIC Wealth & Portfolio Dashboard",
+  "short_name": "DEVIC Wealth",
+  "description": "Tháp tài sản 4 tầng, danh mục cổ phiếu, cổ tức & đồng bộ Google Sheets offline-first.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "theme_color": "#059669",
+  "background_color": "#0f172a",
+  "lang": "vi",
+  "dir": "ltr",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
