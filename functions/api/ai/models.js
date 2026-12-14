@@ -67,7 +67,10 @@ export async function onRequestPost(context) {
 
     const resp = await fetch(base + '/models', {
       headers: {
-        Authorization: `Bearer ${key}`
+        Authorization: `Bearer ${key}`,
+        'HTTP-Referer': 'https://devic.wealth',
+        'X-Title': 'DEVIC Wealth AI',
+        'User-Agent': 'DEVIC-Wealth/1.0'
       }
     });
     const j = await resp.json().catch(() => ({}));

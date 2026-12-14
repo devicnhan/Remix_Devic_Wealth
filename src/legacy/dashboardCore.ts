@@ -2148,7 +2148,7 @@ ${stockLines}
           if (response.ok && data.ok) {
             return data;
           }
-          if (response.status === 404) {
+          if (response.status === 404 && (!payload?.preferredProvider || payload.preferredProvider === 'gemini' || payload.preferredProvider === 'auto')) {
             return await clientSideGeminiFallback(payload);
           }
           if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
@@ -2159,7 +2159,7 @@ ${stockLines}
           throw new Error(data.error || `HTTP ${response.status}`);
         } catch (fetchErr) {
           if (attempt === maxRetries) {
-            if (apiKey) {
+            if (apiKey && (!payload?.preferredProvider || payload.preferredProvider === 'gemini' || payload.preferredProvider === 'auto')) {
               try {
                 return await clientSideGeminiFallback(payload);
               } catch (clientErr) {
@@ -3018,6 +3018,7 @@ function prices_(tk){
           if (!text) throw new Error('Phản hồi rỗng');
           return { name: meta.name + ` (${model})`, text, sources: [] };
         } catch (browserErr) {
+          let proxyErr = null;
           try {
             const sRes = await callServerAi({
               contents: chat.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })),
@@ -3027,7 +3028,12 @@ function prices_(tk){
               customKey: key
             }, 0);
             if (sRes && sRes.text) return { name: sRes.engine || meta.name, text: sRes.text, sources: [] };
-          } catch {}
+          } catch (sErr) {
+            proxyErr = sErr;
+          }
+          if (proxyErr && proxyErr.message && !/failed to fetch/i.test(proxyErr.message)) {
+            throw proxyErr;
+          }
           throw browserErr;
         }
       }
@@ -3057,6 +3063,7 @@ function prices_(tk){
         if (!text) throw new Error('Phản hồi rỗng');
         return { name: (meta ? meta.name : id) + ` (${model})`, text, sources: [] };
       } catch (directErr) {
+        let proxyErr = null;
         try {
           const sRes = await callServerAi({
             contents: chat.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.content }] })),
@@ -3067,7 +3074,12 @@ function prices_(tk){
             customKey: key
           }, 0);
           if (sRes && sRes.text) return { name: sRes.engine || (meta ? meta.name : id), text: sRes.text, sources: [] };
-        } catch {}
+        } catch (sErr) {
+          proxyErr = sErr;
+        }
+        if (proxyErr && proxyErr.message && !/failed to fetch/i.test(proxyErr.message)) {
+          throw proxyErr;
+        }
         throw directErr;
       }
     }

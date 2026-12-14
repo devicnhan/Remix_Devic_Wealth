@@ -40,6 +40,8 @@ function getProviderDisplayName(id: string): string {
     cerebras: 'Cerebras',
     mistral: 'Mistral',
     xai: 'xAI',
+    nvidia: 'NVIDIA NIM',
+    together: 'Together AI',
   };
   return names[id] || id;
 }
@@ -198,6 +200,40 @@ function getConfiguredThirdPartyProviders(clientKeys?: Record<string, string>): 
       kind: 'openai',
       baseUrl: 'https://api.x.ai/v1/chat/completions',
       apiKey: xaiKey,
+      model,
+      modelExplicitlySet: explicit,
+      supportsImages: false,
+      supportsPdf: false,
+    });
+  }
+
+  const nvidiaKey = (ck.nvidia || env.NVIDIA_API_KEY || '').trim();
+  if (nvidiaKey) {
+    const explicit = Boolean((env.NVIDIA_MODEL || '').trim());
+    const model = (env.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct').trim();
+    providers.push({
+      id: 'nvidia',
+      label: `NVIDIA NIM (${model})`,
+      kind: 'openai',
+      baseUrl: 'https://integrate.api.nvidia.com/v1/chat/completions',
+      apiKey: nvidiaKey,
+      model,
+      modelExplicitlySet: explicit,
+      supportsImages: false,
+      supportsPdf: false,
+    });
+  }
+
+  const togetherKey = (ck.together || env.TOGETHER_API_KEY || '').trim();
+  if (togetherKey) {
+    const explicit = Boolean((env.TOGETHER_MODEL || '').trim());
+    const model = (env.TOGETHER_MODEL || 'meta-llama/Llama-3.3-70B-Instruct-Turbo').trim();
+    providers.push({
+      id: 'together',
+      label: `Together AI (${model})`,
+      kind: 'openai',
+      baseUrl: 'https://api.together.xyz/v1/chat/completions',
+      apiKey: togetherKey,
       model,
       modelExplicitlySet: explicit,
       supportsImages: false,
