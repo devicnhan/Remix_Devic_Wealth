@@ -2052,10 +2052,10 @@ ${stockLines}
       sendMessageToGeminiAdvisor(text);
     };
 
-    async function callGeminiWithRetry(payload, maxRetries = 2) {
+    async function callGeminiWithRetry(payload, maxRetries = 2, modelOverride = '') {
       const apiKey = (appData.ai && appData.ai.key || '').trim();
       if (!apiKey) throw new Error('Chưa có Gemini API key — nhập trong Cài đặt Gemini phía trên ô chat');
-      const model = (appData.ai && appData.ai.model) || 'gemini-2.5-flash';
+      const model = modelOverride || (appData.ai && appData.ai.model) || 'gemini-2.5-flash';
       const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
       let delay = 1000;
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -2148,7 +2148,7 @@ ${stockLines}
           if (response.ok && data.ok) {
             return data;
           }
-          if (response.status === 404 && (!payload?.preferredProvider || payload.preferredProvider === 'gemini' || payload.preferredProvider === 'auto')) {
+          if ((response.status === 404 || response.status === 405) && (!payload?.preferredProvider || payload.preferredProvider === 'gemini' || payload.preferredProvider === 'auto')) {
             return await clientSideGeminiFallback(payload);
           }
           if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
@@ -2849,12 +2849,33 @@ function prices_(tk){
       mistral: ['mistral-small-latest', 'mistral-medium-latest', 'mistral-large-latest', 'open-mistral-7b'],
       nvidia: ['meta/llama-3.3-70b-instruct', 'nvidia/nemotron-4-340b-instruct', 'mistralai/mistral-large-2-instruct'],
       xai: ['grok-3-mini-fast', 'grok-2-latest', 'grok-beta'],
-      together: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'mistralai/Mixtral-8x7B-Instruct-v0.1', 'deepseek-ai/DeepSeek-V3']
+      together: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'mistralai/Mixtral-8x7B-Instruct-v0.1', 'deepseek-ai/DeepSeek-V3'],
+      nas_freellmapi: ['gpt-4o-mini', 'gemini-2.5-flash', 'deepseek-chat', 'llama-3.3-70b-versatile', 'auto']
     };
-    const errText = e => (e instanceof TypeError) ? 'Không kết nối được (trình duyệt chặn CORS hoặc mất mạng)' : String(e && e.message ? e.message : e).slice(0, 160);
+    const isLocalOrLanUrl = u => {
+      try {
+        const h = new URL(String(u || '')).hostname.toLowerCase();
+        return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.local') ||
+          /^192\.168\./.test(h) || /^10\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+      } catch {
+        return false;
+      }
+    };
+    const lanBlockedError = baseUrl => {
+      const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(baseUrl || '');
+      if (isLocalhost) {
+        return new Error('App điện thoại không gọi được ' + baseUrl + ' (localhost là chính điện thoại, không phải NAS). Hãy đổi Base URL sang link HTTPS (Cloudflare Tunnel hoặc Synology Reverse Proxy trỏ về 192.168.22.32:3001).');
+      }
+      if (typeof window !== 'undefined' && window.location.protocol === 'https:' && /^http:\/\//i.test(baseUrl || '')) {
+        return new Error('App điện thoại mở qua HTTPS bị iOS/Android chặn gọi HTTP nội bộ (' + baseUrl + ') do Mixed Content. Để dùng trên điện thoại, hãy bật HTTPS cho FreeLLMAPI qua Cloudflare Tunnel hoặc Synology Reverse Proxy và điền link https://.../v1 vào Base URL.');
+      }
+      return new Error('Không kết nối được tới ' + baseUrl + ' — kiểm tra NAS Synology/FreeLLMAPI đang bật cổng 3001, cùng mạng WiFi/LAN và đã bật CORS.');
+    };
+    const errText = e => (e instanceof TypeError) ? 'Không kết nối được (trình duyệt chặn CORS hoặc mất mạng)' : String(e && e.message ? e.message : e).slice(0, 360);
     const errMsg = x => x && typeof x === 'object' ? (x.message || JSON.stringify(x)) : (x || '');
 
     const AI_OTHERS = [
+      { id: 'nas_freellmapi', name: 'NAS Synology (FreeLLMAPI)', base: 'http://192.168.22.32:3001/v1', model: '', custom: true, localLan: true },
       { id: 'openai', name: 'ChatGPT (OpenAI)', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
       { id: 'anthropic', name: 'Claude (Anthropic)', model: 'claude-3-5-sonnet-20241022' },
       { id: 'deepseek', name: 'DeepSeek', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
@@ -2888,15 +2909,17 @@ function prices_(tk){
       const cls = 'px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs';
       box.innerHTML = AI_OTHERS.map(p => {
         const c = aiCfg(p.id);
+        const baseVal = c.base || p.base || '';
         return `<div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-slate-100/60 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60">
           <span class="sm:col-span-3 font-semibold text-slate-800 dark:text-slate-100 text-xs">${escHtml(p.name)}</span>
-          <input type="password" data-ai="${p.id}.key" value="${escHtml(c.key || '')}" placeholder="API key" class="sm:col-span-4 ${cls}" />
-          ${p.custom ? `<input data-ai="${p.id}.base" value="${escHtml(c.base || '')}" placeholder="Base URL (vd https://api.groq.com/openai/v1)" class="sm:col-span-3 ${cls}" />` : ''}
+          <input type="password" data-ai="${p.id}.key" value="${escHtml(c.key || '')}" placeholder="${p.localLan ? 'API key (freellmapi-...)' : 'API key'}" class="sm:col-span-4 ${cls}" />
+          ${p.custom ? `<input data-ai="${p.id}.base" value="${escHtml(baseVal)}" placeholder="${p.localLan ? 'http://192.168.22.32:3001/v1' : 'Base URL (vd https://api.groq.com/openai/v1)'}" class="sm:col-span-3 ${cls}" />` : ''}
           <input data-ai="${p.id}.model" list="ai-ml-${p.id}" onfocus="this.dataset.v=this.value;this.value=''" onblur="if(!this.value)this.value=this.dataset.v||''" value="${escHtml(c.model || '')}" placeholder="Model (${p.model ? 'mặc định ' + p.model : 'bấm Test để tự tìm'})" class="${p.custom ? 'sm:col-span-2' : 'sm:col-span-5'} ${cls}" />
           <datalist id="ai-ml-${p.id}">${(AI_MODELS[p.id] || []).map(m => `<option value="${escHtml(m)}">`).join('')}</datalist>
-          <div class="sm:col-span-12 flex items-center gap-2 pt-1">
+          <div class="sm:col-span-12 flex flex-wrap items-center gap-2 pt-1">
             <button type="button" onclick="testProvider('${p.id}')" class="px-3 py-1 rounded-lg font-semibold bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white transition text-xs">Test</button>
             <span id="ai-test-${p.id}" class="text-[11px] text-slate-400">Chưa test</span>
+            ${p.localLan ? `<span class="text-[10px] text-amber-600 dark:text-amber-400">Dùng cho điện thoại (iOS/Android HTTPS): trình duyệt di động chặn gọi trực tiếp http://192.168... hay http://localhost. Hãy tạo link HTTPS cho 192.168.22.32:3001 bằng Cloudflare Tunnel hoặc Synology Reverse Proxy rồi điền https://.../v1 vào Base URL.</span>` : ''}
           </div>
         </div>`;
       }).join('');
@@ -2932,7 +2955,11 @@ function prices_(tk){
       appData.ai.thirdPartyKeys = appData.ai.thirdPartyKeys || {};
       AI_OTHERS.forEach(p => {
         const c = aiCfg(p.id);
-        if (c.key) appData.ai.thirdPartyKeys[p.id] = c.key;
+        if (c.key) {
+          appData.ai.thirdPartyKeys[p.id] = c.key;
+        } else {
+          delete appData.ai.thirdPartyKeys[p.id];
+        }
       });
       saveData(true);
     };
@@ -2971,7 +2998,7 @@ function prices_(tk){
             contents: msgs.map(item => ({ role: item.role === 'user' ? 'user' : 'model', parts: [{ text: item.text }] })),
             tools: modelOverride ? undefined : [{ google_search: {} }],
             systemInstruction: system ? { parts: [{ text: system }] } : undefined
-          }, retries);
+          }, retries, m);
           const c = r && r.candidates && r.candidates[0];
           const g = c && c.groundingMetadata;
           const ch = (g && (g.groundingChunks || g.groundingAttributions)) || [];
@@ -3044,14 +3071,17 @@ function prices_(tk){
       if (!baseUrl) throw new Error('chưa có Base URL cho ' + (meta ? meta.name : id));
 
       try {
+        const directHeaders = {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + key
+        };
+        if (id === 'openrouter' || baseUrl.includes('openrouter.ai')) {
+          directHeaders['HTTP-Referer'] = 'https://devic.wealth';
+          directHeaders['X-Title'] = 'DEVIC Wealth AI';
+        }
         const r = await fetch(baseUrl + '/chat/completions', {
           method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            Authorization: 'Bearer ' + key,
-            'HTTP-Referer': 'https://devic.wealth',
-            'X-Title': 'DEVIC Wealth AI'
-          },
+          headers: directHeaders,
           body: JSON.stringify({
             model,
             messages: [{ role: 'system', content: system }, ...chat]
@@ -3063,6 +3093,14 @@ function prices_(tk){
         if (!text) throw new Error('Phản hồi rỗng');
         return { name: (meta ? meta.name : id) + ` (${model})`, text, sources: [] };
       } catch (directErr) {
+        const isLan = isLocalOrLanUrl(baseUrl);
+        const appOnLan = typeof window !== 'undefined' && isLocalOrLanUrl(window.location.origin);
+        if (isLan && !appOnLan) {
+          if (directErr instanceof TypeError) {
+            throw lanBlockedError(baseUrl);
+          }
+          throw directErr;
+        }
         let proxyErr = null;
         try {
           const sRes = await callServerAi({
@@ -3077,8 +3115,13 @@ function prices_(tk){
         } catch (sErr) {
           proxyErr = sErr;
         }
-        if (proxyErr && proxyErr.message && !/failed to fetch/i.test(proxyErr.message)) {
-          throw proxyErr;
+        if (proxyErr && proxyErr.message) {
+          if (/HTTP (404|405)/.test(proxyErr.message)) {
+            throw new Error((meta ? meta.name : id) + ' chặn CORS trực tiếp từ trình duyệt và host tĩnh hiện tại chưa có Worker/Functions proxy (' + proxyErr.message + '). Hãy dùng Gemini, Mistral, Groq, OpenRouter, DeepSeek hoặc bật Pages Functions/_worker.js.');
+          }
+          if (!/failed to fetch/i.test(proxyErr.message)) {
+            throw proxyErr;
+          }
         }
         throw directErr;
       }
@@ -3143,26 +3186,32 @@ function prices_(tk){
       const c = aiCfg(id), meta = AI_OTHERS.find(x => x.id === id);
       if (!c.key) throw new Error('Chưa có key');
 
-      // 1. Try server proxy first to bypass browser CORS restrictions
-      try {
-        const sResp = await fetch('/api/ai/models', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            providerId: id,
-            apiKey: c.key,
-            baseUrl: c.base || (meta && meta.base)
-          })
-        });
-        if (sResp.ok) {
-          const data = await sResp.json().catch(() => ({}));
-          if (Array.isArray(data.models) && data.models.length) {
-            return data.models;
-          }
-        }
-      } catch {}
+      const base = (c.base || (meta && meta.base) || '').replace(/\/$/, '');
+      const isLan = isLocalOrLanUrl(base);
+      const appOnLan = typeof window !== 'undefined' && isLocalOrLanUrl(window.location.origin);
 
-      // 2. Direct browser fetch if on static export without backend
+      // 1. Try server proxy first for public cloud endpoints (skip for private LAN when hosted on cloud)
+      if (!isLan || appOnLan) {
+        try {
+          const sResp = await fetch('/api/ai/models', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              providerId: id,
+              apiKey: c.key,
+              baseUrl: base
+            })
+          });
+          if (sResp.ok) {
+            const data = await sResp.json().catch(() => ({}));
+            if (Array.isArray(data.models) && data.models.length) {
+              return data.models;
+            }
+          }
+        } catch {}
+      }
+
+      // 2. Direct browser fetch (for local NAS LAN or static export without backend)
       try {
         if (id === 'anthropic') {
           const r = await fetch('https://api.anthropic.com/v1/models?limit=100', {
@@ -3177,21 +3226,20 @@ function prices_(tk){
             const list = (j.data || []).map(m => m.id).filter(Boolean);
             if (list.length) return list;
           }
-        } else {
-          const base = (c.base || (meta && meta.base) || '').replace(/\/$/, '');
-          if (base) {
-            const r = await fetch(base + '/models', {
-              headers: { Authorization: 'Bearer ' + c.key }
-            });
-            const j = await r.json().catch(() => ({}));
-            if (r.ok) {
-              const list = (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean);
-              if (list.length) return list;
-            }
+        } else if (base) {
+          const r = await fetch(base + '/models', {
+            headers: { Authorization: 'Bearer ' + c.key }
+          });
+          const j = await r.json().catch(() => ({}));
+          if (r.ok) {
+            const list = (j.data || j.models || []).map(m => m.id || m.name).filter(Boolean);
+            if (list.length) return list;
           }
         }
       } catch (fetchErr) {
-        // Browser CORS prevented direct GET /models
+        if (isLan && !appOnLan && fetchErr instanceof TypeError) {
+          throw lanBlockedError(base);
+        }
       }
 
       // 3. Fallback to predefined models for this provider
@@ -3253,23 +3301,32 @@ function prices_(tk){
       id === 'gemini' ? saveAiSettings() : saveOtherAi();
       const c = id === 'gemini' ? appData.ai : aiCfg(id);
       if (!c.key) return set('Chưa nhập API key', false);
-      if (meta && meta.custom && !c.base) return set('Chưa nhập Base URL', false);
+      const effBase = c.base || (meta && meta.base) || '';
+      if (meta && meta.custom && !effBase) return set('Chưa nhập Base URL', false);
       set('Đang test...');
 
       let ids = [];
+      let listErr = null;
       try {
         ids = id === 'gemini' ? await geminiModelIds() : await listModels(id);
       } catch (e) {
+        listErr = e;
         ids = AI_MODELS[id] || [];
       }
       if (!ids.length && AI_MODELS[id]) {
         ids = AI_MODELS[id];
       }
-      AI_MODELS[id] = ids;
+      if (ids.length) {
+        AI_MODELS[id] = ids;
+      }
 
       const dl = $(id === 'gemini' ? 'ai-model-list' : 'ai-ml-' + id);
       if (dl && ids.length) {
         dl.innerHTML = ids.map(m => `<option value="${escHtml(m)}">`).join('');
+      }
+
+      if (listErr && meta && meta.localLan && /Mixed Content|nội bộ|NAS Synology/i.test(listErr.message || '')) {
+        return set('✗ ' + listErr.message, false);
       }
 
       const model = id === 'gemini'
@@ -3280,7 +3337,7 @@ function prices_(tk){
         ? ids.filter(m => /flash/.test(m) && !/image|tts|live|embed|audio|thinking/.test(m)).slice(0, 4)
         : pickCandidates(id, ids);
 
-      const tries = [...new Set([model, ...cands, (meta && meta.model), ...(AI_MODELS[id] || [])].filter(Boolean))].slice(0, 4);
+      const tries = [...new Set([model, ...cands, ...ids.slice(0, 4), (meta && meta.model), ...(AI_MODELS[id] || [])].filter(Boolean))].slice(0, 5);
 
       if (!tries.length) {
         return set('Chưa có tên model — hãy nhập model thủ công', false);
@@ -3306,7 +3363,7 @@ function prices_(tk){
           return set(`✓ Dùng được • model ${m} • ${Date.now() - t0}ms`, true);
         } catch (e) {
           last = m + ': ' + errText(e);
-          if (/HTTP (401|403)/.test(e.message)) break;
+          if (/HTTP (401|403)|Mixed Content|nội bộ|NAS Synology/i.test(e.message || '')) break;
         }
       }
       if (id === 'gemini') appData.ai.model = model;

@@ -42,6 +42,7 @@ function getProviderDisplayName(id: string): string {
     xai: 'xAI',
     nvidia: 'NVIDIA NIM',
     together: 'Together AI',
+    nas_freellmapi: 'NAS Synology (FreeLLMAPI)',
   };
   return names[id] || id;
 }
@@ -50,6 +51,26 @@ function getConfiguredThirdPartyProviders(clientKeys?: Record<string, string>): 
   const providers: ThirdPartyProvider[] = [];
   const env = process.env;
   const ck = clientKeys || {};
+
+  const nasKey = (ck.nas_freellmapi || env.NAS_FREELLMAPI_API_KEY || '').trim();
+  const nasUrl = (env.NAS_FREELLMAPI_BASE_URL || 'http://192.168.22.32:3001/v1').trim();
+  if (nasKey && nasUrl) {
+    const cleanBase = nasUrl.replace(/\/+$/, '');
+    const endpoint = cleanBase.endsWith('/chat/completions') ? cleanBase : `${cleanBase}/chat/completions`;
+    const explicit = Boolean((env.NAS_FREELLMAPI_MODEL || '').trim());
+    const model = (env.NAS_FREELLMAPI_MODEL || 'gpt-4o-mini').trim();
+    providers.push({
+      id: 'nas_freellmapi',
+      label: `NAS Synology FreeLLMAPI (${model})`,
+      kind: 'openai',
+      baseUrl: endpoint,
+      apiKey: nasKey,
+      model,
+      modelExplicitlySet: explicit,
+      supportsImages: true,
+      supportsPdf: false,
+    });
+  }
 
   const customUrl = (env.CUSTOM_AI_BASE_URL || '').trim();
   const customKey = (env.CUSTOM_AI_API_KEY || '').trim();

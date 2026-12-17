@@ -1,3 +1,14 @@
+export async function onRequestOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+    }
+  });
+}
+
 export async function onRequestPost(context) {
   try {
     const body = await context.request.json().catch(() => ({}));
@@ -83,7 +94,8 @@ export async function onRequestPost(context) {
       nvidia: 'NVIDIA NIM',
       xai: 'Grok (xAI)',
       together: 'Together AI',
-      anthropic: 'Claude (Anthropic)'
+      anthropic: 'Claude (Anthropic)',
+      nas_freellmapi: 'NAS Synology (FreeLLMAPI)'
     };
 
     // Helper: Call OpenAI-compatible provider

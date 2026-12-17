@@ -26,7 +26,7 @@ export default defineConfig(() => {
         ],
         workbox: {
           globPatterns: ['**/*.{js,css,html,png,svg,json}'],
-          globIgnores: ['**/DEVIC-Wealth-PWA.zip', '**/assets/aistudio/**'],
+          globIgnores: ['**/DEVIC-Wealth-PWA.zip', '**/assets/aistudio/**', '**/_worker.js'],
           navigateFallback: '/index.html',
           cleanupOutdatedCaches: true,
           runtimeCaching: [
@@ -52,6 +52,12 @@ export default defineConfig(() => {
                 url.hostname.includes('dnse.com.vn') ||
                 url.hostname.includes('allorigins.win') ||
                 url.hostname.includes('corsproxy.io') ||
+                url.hostname === 'localhost' ||
+                url.hostname === '127.0.0.1' ||
+                url.hostname.endsWith('.local') ||
+                /^192\.168\./.test(url.hostname) ||
+                /^10\./.test(url.hostname) ||
+                /^172\.(1[6-9]|2\d|3[01])\./.test(url.hostname) ||
                 url.pathname.startsWith('/api/'),
               handler: 'NetworkOnly',
             },
